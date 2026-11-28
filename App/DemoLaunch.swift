@@ -22,11 +22,22 @@ enum DemoLaunch {
   static let postsNotifications = scenario?.name == .notify
   // `-demoBrewPath <path>`: the brew that a demo run uses for the Update button. Without it, demo mode runs no brew.
   static let brewPath = isActive ? UserDefaults.standard.string(forKey: "demoBrewPath") : nil
+  // Settings that a demo run changes go to this store, so they never reach the real settings. Each demo run starts
+  // it empty. Launch arguments such as `-panelLayout` still apply, because every store reads the argument domain.
+  @MainActor static let settingsDefaults: UserDefaults = {
+    guard isActive else { return .standard }
+    let suiteName = "dev.wilsonfaustino.Tower.demo"
+    UserDefaults.standard.removePersistentDomain(forName: suiteName)
+    return UserDefaults(suiteName: suiteName)!
+  }()
 }
 #else
+import Foundation
+
 enum DemoLaunch {
   static let isActive = false
   static let postsNotifications = false
   static let brewPath: String? = nil
+  @MainActor static let settingsDefaults = UserDefaults.standard
 }
 #endif

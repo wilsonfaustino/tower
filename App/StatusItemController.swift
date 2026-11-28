@@ -176,7 +176,8 @@ import SwiftUI
         store: store, updateChecker: updateChecker, close: { [weak self] in self?.closePanel() },
         openSettings: openSettings, selectsFirstRow: selectsFirstRow)
         .background(.regularMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.panel)))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.panel))
+        .defaultAppStorage(DemoLaunch.settingsDefaults))
     hostingController.sizingOptions = .preferredContentSize
     panel.contentViewController = hostingController
     positionPanel()

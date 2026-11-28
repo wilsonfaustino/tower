@@ -117,7 +117,7 @@ func shortcutOpenSelection(in sections: [QueueSection], layout: PanelLayout) -> 
 // The saved shortcut matches the physical key, as the global hot key does.
 @MainActor func isSwitchPanelViewKey(_ event: NSEvent?) -> Bool {
   guard let event, event.type == .keyDown else { return false }
-  return ShortcutSettings.load(.switchPanelView)?.matches(
+  return ShortcutSettings.load(.switchPanelView, defaults: DemoLaunch.settingsDefaults)?.matches(
     keyCode: event.keyCode, modifiers: keyModifiers(from: event.modifierFlags)) == true
 }
 

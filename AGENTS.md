@@ -32,6 +32,6 @@ Scenarios: `typical` (every section), `long-list` (enough rows to scroll), `clea
 
 To drive the Update button in demo mode, add `-demoBrewPath <path>` with a stand-in brew script. Its `list` output decides whether the running copy belongs to the cask (print the running app's path for Update, any other path for Download). Never pass the real brew with it: `list` is safe, but Update would run a real upgrade.
 
-In demo mode, Settings shows `demo-token` in the token fields, does not save tokens, and turns off "Test connection".
+In demo mode, Settings shows `demo-token` in the token fields, does not save tokens, and turns off "Test connection". Other settings that a demo run changes (text fields, switches, panel view, shortcuts) go to the `dev.wilsonfaustino.Tower.demo` defaults store, which each demo run clears, so they never change the real settings. "Launch at login" is a system setting and still changes for real.
 
 Debug builds sign with the "Apple Development" identity of team PX9G95LY8C, so the Keychain keeps "Always Allow" across rebuilds. CI overrides this with an ad-hoc signature.
