@@ -356,6 +356,24 @@ struct CircleCIClientTests {
     #expect(transport.requests.contains { $0.url!.path() == "/api/v2/pipeline/017c68cd-10e2-44b1-82f2-aacb59609b9c/workflow" })
   }
 
+  // The first page already shows the hold, so a bad later page must not hide "CI needs approval".
+  @Test func laterPageFailureForPullRequestPipelineKeepsTheFirstPage() async throws {
+    let page = try pageData([
+      ["id": "with-pr", "vcs": vcs(branch: "feature/x", reviewUrl: "https://github.com/acme/app-web/pull/7")]
+    ])
+    let firstPage = try JSONSerialization.data(withJSONObject: [
+      "items": [["id": "approve-1", "name": "release", "status": "on_hold", "created_at": "2027-01-15T09:00:00.000Z"]],
+      "next_page_token": "page-2",
+    ])
+    let transport = StubTransport { request in
+      if request.url!.path().hasSuffix("/pipeline/mine") { return (page, 200) }
+      return request.url!.query()?.contains("page-token=page-2") == true ? (Data(), 500) : (firstPage, 200)
+    }
+    let pipelines = try await CircleCIClient(settings: settings, transport: transport).fetch(now: now)
+    #expect(pipelines.map(\.state) == [.onHold])
+    #expect(pipelines.map(\.workflowStateIsUnknown) == [false])
+  }
+
   @Test func readsWorkflowsOnlyForNewestPipelinePerKey() async throws {
     let page = try pageData([
       ["id": "newer", "number": 2, "created_at": "2027-01-15T11:00:00.000Z", "vcs": vcs(branch: "main")],
