@@ -114,8 +114,10 @@ public struct CircleCIClient: Sendable {
       let page: WorkflowList
       do {
         page = try await get(pageURL ?? workflowURL, token: token)
-      } catch .unexpected where keepsReadPagesOnUnexpectedFailure && pageToken != nil {
-        // A PR pipeline counts only for "CI needs approval", and the pages already read can show the hold.
+      } catch .unexpected(let message) where keepsReadPagesOnUnexpectedFailure && pageToken != nil {
+        // A PR pipeline counts only for "CI needs approval", so a hold on the pages already read is enough. Without
+        // one, the failed page could hold it, so the failure keeps the unknown placeholder.
+        guard workflows.contains(where: { $0.status == "on_hold" }) else { throw .unexpected(message) }
         break
       }
       workflows += page.items
