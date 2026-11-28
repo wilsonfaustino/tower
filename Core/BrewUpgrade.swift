@@ -34,16 +34,37 @@ public enum BrewUpgrade {
     brewPaths.filter(isExecutable)
   }
 
+  // True when this brew installed the cask and the cask's app is the copy at bundleURL. brew upgrades only that
+  // copy, so any other copy (a zip install, a build folder) cannot update itself.
   // nil means brew did not finish (time limit or launch failure), so the caller can ask again later.
-  public static func isInstalledByCask(
+  public static func caskOwnsBundle(
     brewPath: String,
     caskFullName: String,
+    bundleURL: URL,
     timeout: Duration = listTimeout
   ) async -> Bool? {
-    guard let exitStatus = await run(brewPath: brewPath, arguments: ["list", "--cask", caskFullName], timeout: timeout) else {
+    guard let output = await run(brewPath: brewPath, arguments: ["list", "--cask", caskFullName], timeout: timeout) else {
       return nil
     }
-    return exitStatus == 0
+    guard output.exitStatus == 0 else { return false }
+    let bundlePath = bundleURL.resolvingSymlinksInPath().path
+    return listedAppURLs(listOutput: String(decoding: output.standardOutput, as: UTF8.self))
+      .contains { $0.resolvingSymlinksInPath().path == bundlePath }
+  }
+
+  // Piped, brew prints one path per line, the app as its Caskroom symlink. A terminal adds " (N files, size)".
+  static func listedAppURLs(listOutput: String) -> [URL] {
+    listOutput.split(separator: "\n").compactMap { line in
+      guard let appRange = line.range(of: ".app", options: .backwards), line.hasPrefix("/") else { return nil }
+      let rest = line[appRange.upperBound...]
+      guard rest.isEmpty || rest.hasPrefix(" (") else { return nil }
+      return URL(fileURLWithPath: String(line[..<appRange.upperBound]))
+    }
+  }
+
+  // The full path picks the brew that owns the cask on a Mac with both the Apple silicon and the Intel Homebrew.
+  public static func upgradeCommand(brewPath: String) -> String {
+    "\(brewPath) upgrade --cask \(caskFullName)"
   }
 
   public static func updateHomebrew(brewPath: String, timeout: Duration = stepTimeout) async -> Outcome {
@@ -78,11 +99,11 @@ public enum BrewUpgrade {
   }
 
   private static func outcome(brewPath: String, arguments: [String], timeout: Duration) async -> Outcome {
-    await run(brewPath: brewPath, arguments: arguments, timeout: timeout) == 0 ? .succeeded : .failed
+    await run(brewPath: brewPath, arguments: arguments, timeout: timeout)?.exitStatus == 0 ? .succeeded : .failed
   }
 
   // nil when brew did not finish: it could not launch or hit the time limit.
-  private static func run(brewPath: String, arguments: [String], timeout: Duration) async -> Int32? {
+  private static func run(brewPath: String, arguments: [String], timeout: Duration) async -> GhRunner.Output? {
     do throws(GhRunner.Failure) {
       let output = try await GhRunner.run(
         path: brewPath,
@@ -92,7 +113,7 @@ public enum BrewUpgrade {
         extraEnvironment: environment(brewPath: brewPath),
         interruptsAtTimeLimit: true
       )
-      return output.exitStatus
+      return output
     } catch {
       return nil
     }

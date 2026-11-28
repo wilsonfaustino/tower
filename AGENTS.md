@@ -28,7 +28,9 @@ open -n build/Build/Products/Debug/Tower.app --args -demo typical
 
 Tower is a menu bar app. Quit the running copy first, or `open` reuses it and drops the arguments.
 
-Scenarios: `typical` (every section), `long-list` (enough rows to scroll), `clear-skies`, `offline`, `auth-failure`, `notify` (typical data; the first refresh changes it and posts one real macOS notification of each kind), `update` (typical data and a fake newer version 1.0.0; demo mode never runs brew, so the update notice shows only "Copy brew command").
+Scenarios: `typical` (every section), `long-list` (enough rows to scroll), `clear-skies`, `offline`, `auth-failure`, `notify` (typical data; the first refresh changes it and posts one real macOS notification of each kind), `update` (typical data and a fake newer version 1.0.0; Check for Updates fails but keeps 1.0.0; demo mode runs no brew, so the update notice shows "Download").
+
+To drive the Update button in demo mode, add `-demoBrewPath <path>` with a stand-in brew script. Its `list` output decides whether the running copy belongs to the cask (print the running app's path for Update, any other path for Download). Never pass the real brew with it: `list` is safe, but Update would run a real upgrade.
 
 In demo mode, Settings shows `demo-token` in the token fields, does not save tokens, and turns off "Test connection".
 

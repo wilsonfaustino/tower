@@ -74,30 +74,78 @@ private func makeAppBundle(version: String?) throws -> URL {
   #expect(await BrewUpgrade.upgrade(brewPath: "/nonexistent/brew", caskFullName: caskFullName) == .failed)
 }
 
-@Test func installedByCaskIsTrueWhenBrewListSucceeds() async throws {
+// Piped, brew lists the Caskroom copy, a symlink to the app in appdir. In a terminal it adds "(N files, size)".
+private func makeListingBrew(listedAppPaths: [String], exitStatus: Int32 = 0) throws -> FakeBrew {
+  let listing = listedAppPaths.map { "echo '\($0)'" }.joined(separator: "\n")
+  return try FakeBrew(exitStatus: exitStatus, body: "\(listing)\nexit \(exitStatus)\n")
+}
+
+@Test func caskOwnsTheBundleThatItsListedAppPointsTo() async throws {
+  let bundleURL = try makeAppBundle(version: "0.8.0")
+  let caskroomURL = FileManager.default.temporaryDirectory.appending(path: "Caskroom-\(UUID().uuidString)")
+  try FileManager.default.createDirectory(at: caskroomURL, withIntermediateDirectories: true)
+  let symlinkURL = caskroomURL.appending(path: "Tower.app")
+  try FileManager.default.createSymbolicLink(at: symlinkURL, withDestinationURL: bundleURL)
+  defer {
+    try? FileManager.default.removeItem(at: bundleURL)
+    try? FileManager.default.removeItem(at: caskroomURL)
+  }
+  let fakeBrew = try makeListingBrew(listedAppPaths: ["/opt/homebrew/Caskroom/tower-menubar/.metadata/config.json", symlinkURL.path])
+  defer { fakeBrew.remove() }
+  #expect(await BrewUpgrade.caskOwnsBundle(brewPath: fakeBrew.path, caskFullName: caskFullName, bundleURL: bundleURL) == true)
+}
+
+@Test func caskOwnsTheBundleInTheTerminalListFormat() async throws {
+  let bundleURL = try makeAppBundle(version: "0.8.0")
+  defer { try? FileManager.default.removeItem(at: bundleURL) }
+  let fakeBrew = try makeListingBrew(listedAppPaths: ["==> App", "\(bundleURL.path) (128 files, 5.1MB)"])
+  defer { fakeBrew.remove() }
+  #expect(await BrewUpgrade.caskOwnsBundle(brewPath: fakeBrew.path, caskFullName: caskFullName, bundleURL: bundleURL) == true)
+}
+
+// A copy outside the cask's install path: brew upgrades the other copy, so this one cannot update itself.
+@Test func caskDoesNotOwnAnotherCopyOfTheApp() async throws {
+  let bundleURL = try makeAppBundle(version: "0.8.0")
+  defer { try? FileManager.default.removeItem(at: bundleURL) }
+  let fakeBrew = try makeListingBrew(listedAppPaths: ["/Applications/Tower.app"])
+  defer { fakeBrew.remove() }
+  #expect(await BrewUpgrade.caskOwnsBundle(brewPath: fakeBrew.path, caskFullName: caskFullName, bundleURL: bundleURL) == false)
+}
+
+@Test func caskOwnsBundleSendsTheListArguments() async throws {
   let fakeBrew = try FakeBrew(exitStatus: 0)
   defer { fakeBrew.remove() }
-  #expect(await BrewUpgrade.isInstalledByCask(brewPath: fakeBrew.path, caskFullName: caskFullName) == true)
+  _ = await BrewUpgrade.caskOwnsBundle(brewPath: fakeBrew.path, caskFullName: caskFullName, bundleURL: URL(fileURLWithPath: "/Applications/Tower.app"))
   #expect(try fakeBrew.log().hasPrefix("list --cask \(caskFullName)|"))
 }
 
-@Test func installedByCaskIsFalseWhenBrewListFails() async throws {
-  let fakeBrew = try FakeBrew(exitStatus: 1)
+@Test func caskOwnsBundleIsFalseWhenBrewListFails() async throws {
+  let bundleURL = try makeAppBundle(version: "0.8.0")
+  defer { try? FileManager.default.removeItem(at: bundleURL) }
+  let fakeBrew = try makeListingBrew(listedAppPaths: [bundleURL.path], exitStatus: 1)
   defer { fakeBrew.remove() }
-  #expect(await BrewUpgrade.isInstalledByCask(brewPath: fakeBrew.path, caskFullName: caskFullName) == false)
+  #expect(await BrewUpgrade.caskOwnsBundle(brewPath: fakeBrew.path, caskFullName: caskFullName, bundleURL: bundleURL) == false)
 }
 
-@Test func installedByCaskIsUnknownWhenBrewListHangs() async throws {
+@Test func caskOwnsBundleIsUnknownWhenBrewListHangs() async throws {
   let fakeBrew = try FakeBrew(exitStatus: 0, body: "trap 'kill $!; exit 130' INT\n/bin/sleep 60 &\nwait\n")
   defer { fakeBrew.remove() }
   let clock = ContinuousClock()
   let start = clock.now
-  #expect(await BrewUpgrade.isInstalledByCask(brewPath: fakeBrew.path, caskFullName: caskFullName, timeout: .seconds(1)) == nil)
+  let ownsBundle = await BrewUpgrade.caskOwnsBundle(
+    brewPath: fakeBrew.path, caskFullName: caskFullName, bundleURL: URL(fileURLWithPath: "/Applications/Tower.app"), timeout: .seconds(1))
+  #expect(ownsBundle == nil)
   #expect(clock.now - start < .seconds(5))
 }
 
-@Test func installedByCaskIsUnknownWhenBrewCannotLaunch() async {
-  #expect(await BrewUpgrade.isInstalledByCask(brewPath: "/nonexistent/brew", caskFullName: caskFullName) == nil)
+@Test func caskOwnsBundleIsUnknownWhenBrewCannotLaunch() async {
+  let ownsBundle = await BrewUpgrade.caskOwnsBundle(
+    brewPath: "/nonexistent/brew", caskFullName: caskFullName, bundleURL: URL(fileURLWithPath: "/Applications/Tower.app"))
+  #expect(ownsBundle == nil)
+}
+
+@Test func upgradeCommandNamesTheBrewThatOwnsTheCask() {
+  #expect(BrewUpgrade.upgradeCommand(brewPath: "/usr/local/bin/brew") == "/usr/local/bin/brew upgrade --cask \(caskFullName)")
 }
 
 @Test func installedVersionIsNewerReadsThePlistOnDisk() throws {

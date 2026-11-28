@@ -57,20 +57,27 @@ enum UpdateCheckResult: Equatable {
   func checkNow() async -> UpdateCheckResult {
     #if DEBUG
       // Demo mode makes no network calls.
-      if let demoScenario { return demoResult(demoScenario) }
+      if let demoScenario { return keepingKnownVersion(demoResult(demoScenario)) }
     #endif
     if let inFlightCheck { return await inFlightCheck.value }
-    let check = Task { await fetchResult() }
+    // The rule runs inside the shared task, so a caller that joins a running check gets the same result.
+    let check = Task { keepingKnownVersion(await fetchResult()) }
     inFlightCheck = check
     let result = await check.value
     inFlightCheck = nil
     return result
   }
 
+  // A newer version found earlier still stands after a failed check, so the caller shows it instead of an error.
+  private func keepingKnownVersion(_ result: UpdateCheckResult) -> UpdateCheckResult {
+    guard result == .failed, let availableVersion else { return result }
+    return .newer(availableVersion)
+  }
+
   #if DEBUG
+    // The update scenario's check fails like offline, so Cmd-U shows that the known version survives a failed check.
     private func demoResult(_ demoScenario: DemoScenario) -> UpdateCheckResult {
-      if let availableVersion = demoScenario.availableVersion { return .newer(availableVersion) }
-      guard demoScenario.name != .offline, let currentVersion else { return .failed }
+      guard demoScenario.name != .offline, demoScenario.name != .update, let currentVersion else { return .failed }
       return .upToDate(currentVersion)
     }
   #endif
