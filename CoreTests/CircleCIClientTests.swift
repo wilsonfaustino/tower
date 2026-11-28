@@ -277,6 +277,26 @@ struct CircleCIClientTests {
     #expect(try await releasePipeline(workflowData: workflowData).failedWorkflowIds == ["build-1"])
   }
 
+  @Test func workflowsOnLaterPagesCount() async throws {
+    let pageData = try pageData([["id": "paged-pipeline"]])
+    let firstPage = try JSONSerialization.data(withJSONObject: [
+      "items": [["id": "deploy-1", "name": "deploy", "status": "success", "created_at": "2027-01-15T09:00:00.000Z"]],
+      "next_page_token": "page-2",
+    ])
+    let secondPage = try JSONSerialization.data(withJSONObject: [
+      "items": [["id": "build-1", "name": "build", "status": "failed", "created_at": "2027-01-15T08:59:00.000Z"]],
+      "next_page_token": NSNull(),
+    ])
+    let transport = StubTransport { request in
+      if request.url!.path().hasSuffix("/pipeline/mine") { return (pageData, 200) }
+      return (request.url!.query()?.contains("page-token=page-2") == true ? secondPage : firstPage, 200)
+    }
+    let pipeline = try #require(try await CircleCIClient(settings: settings, transport: transport).fetch(now: now).first)
+    #expect(pipeline.state == .failed)
+    #expect(pipeline.failedWorkflowIds == ["build-1"])
+    #expect(pipeline.newestWorkflowId == "deploy-1")
+  }
+
   @Test func erroredPipelineHasNoNewestWorkflowId() async throws {
     #expect(try await releasePipeline(pipelineState: "errored").newestWorkflowId == nil)
   }
