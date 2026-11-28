@@ -97,3 +97,36 @@ private func makeHangingGh() throws -> URL {
   #expect(clock.now - start < .seconds(5))
   #expect(FileManager.default.fileExists(atPath: markerURL.path))
 }
+
+// Polls, because a killed process can stay a zombie for a moment before its parent reaps it.
+private func processIsGone(_ processIdentifier: pid_t) async -> Bool {
+  for _ in 0..<40 {
+    if kill(processIdentifier, 0) != 0 { return true }
+    try? await Task.sleep(for: .milliseconds(50))
+  }
+  return false
+}
+
+@Test func runnerKillsTheWholeProcessGroupWhenTheInterruptIsIgnored() async throws {
+  let directory = FileManager.default.temporaryDirectory.appending(path: "ignoring-brew-\(UUID().uuidString)")
+  try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+  defer { try? FileManager.default.removeItem(at: directory) }
+  // Like a brew that does not stop: it and its child (a git fetch, say) ignore SIGINT and SIGTERM.
+  let childScript = "trap '' INT TERM; echo $$ > \"$0/child\"; while :; do /bin/sleep 0.1; done"
+  let script = "trap '' INT TERM; echo $$ > \"$0/parent\"; /bin/sh -c \"$1\" \"$0\" & while :; do /bin/sleep 0.1; done"
+  await #expect(throws: GhRunner.Failure.timedOut) {
+    try await GhRunner.run(
+      path: "/bin/sh", arguments: ["-c", script, directory.path, childScript],
+      readsStandardError: false, timeout: .seconds(1), interruptsAtTimeLimit: true, interruptGracePeriod: .seconds(1)
+    )
+  }
+  let parentIdentifier = try #require(pid_t(String(contentsOf: directory.appending(path: "parent"), encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
+  let childIdentifier = try #require(pid_t(String(contentsOf: directory.appending(path: "child"), encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
+  defer {
+    kill(parentIdentifier, SIGKILL)
+    kill(childIdentifier, SIGKILL)
+  }
+  // A retry starts only after brew and its children are gone, so nothing still holds brew's lock.
+  #expect(await processIsGone(parentIdentifier))
+  #expect(await processIsGone(childIdentifier))
+}

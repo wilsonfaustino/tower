@@ -22,14 +22,16 @@ public enum GhRunner {
 
   // stderr goes to /dev/null unless readsStandardError is true. stdin is always empty, so a prompt fails at once.
   // interruptsAtTimeLimit sends SIGINT instead of SIGTERM: brew update cleans up its fetch children on SIGINT only.
-  // It also waits for the process to exit (up to interruptGracePeriod) before it reports the time limit.
+  // It waits up to interruptGracePeriod for the process to exit. Then it kills the process group and waits for the
+  // process to exit before it reports the time limit, so a retry cannot meet a brew that still holds its lock.
   static func run(
     path: String,
     arguments: [String],
     readsStandardError: Bool,
     timeout: Duration = defaultTimeout,
     extraEnvironment: [String: String] = [:],
-    interruptsAtTimeLimit: Bool = false
+    interruptsAtTimeLimit: Bool = false,
+    interruptGracePeriod: Duration = interruptGracePeriod
   ) async throws(Failure) -> Output {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: path)
@@ -67,7 +69,10 @@ public enum GhRunner {
           while process.isRunning, ContinuousClock.now < graceEnd {
             try? await Task.sleep(for: .milliseconds(50))
           }
-          if process.isRunning { process.terminate() }
+          if process.isRunning {
+            killProcessGroup(of: process.processIdentifier)
+            while process.isRunning { try? await Task.sleep(for: .milliseconds(50)) }
+          }
         } else {
           process.terminate()
         }
@@ -76,6 +81,17 @@ public enum GhRunner {
     }
     timeoutTask?.cancel()
     return try result.get()
+  }
+
+  // brew's children (git fetch) inherit its lock, so they must stop too. Process starts each tool as the leader of
+  // its own group. The check keeps a tool that shares this app's group from taking the app down with it.
+  private static func killProcessGroup(of processIdentifier: pid_t) {
+    let processGroup = getpgid(processIdentifier)
+    if processGroup == processIdentifier, processGroup != getpgid(0) {
+      killpg(processGroup, SIGKILL)
+    } else {
+      kill(processIdentifier, SIGKILL)
+    }
   }
 }
 
