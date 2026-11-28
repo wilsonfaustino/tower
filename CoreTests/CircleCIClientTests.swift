@@ -356,31 +356,14 @@ struct CircleCIClientTests {
     #expect(transport.requests.contains { $0.url!.path() == "/api/v2/pipeline/017c68cd-10e2-44b1-82f2-aacb59609b9c/workflow" })
   }
 
-  // The first page already shows the hold, so a bad later page must not hide "CI needs approval".
-  @Test func laterPageFailureForPullRequestPipelineKeepsTheFirstPage() async throws {
+  // A page left unread can change the state (a failed run outranks a hold), so a failed later page keeps the state
+  // unknown, as one failed request does. The notification diff then keeps the last known state.
+  @Test func laterPageFailureForPullRequestPipelineIsUnknown() async throws {
     let page = try pageData([
       ["id": "with-pr", "vcs": vcs(branch: "feature/x", reviewUrl: "https://github.com/acme/app-web/pull/7")]
     ])
     let firstPage = try JSONSerialization.data(withJSONObject: [
       "items": [["id": "approve-1", "name": "release", "status": "on_hold", "created_at": "2027-01-15T09:00:00.000Z"]],
-      "next_page_token": "page-2",
-    ])
-    let transport = StubTransport { request in
-      if request.url!.path().hasSuffix("/pipeline/mine") { return (page, 200) }
-      return request.url!.query()?.contains("page-token=page-2") == true ? (Data(), 500) : (firstPage, 200)
-    }
-    let pipelines = try await CircleCIClient(settings: settings, transport: transport).fetch(now: now)
-    #expect(pipelines.map(\.state) == [.onHold])
-    #expect(pipelines.map(\.workflowStateIsUnknown) == [false])
-  }
-
-  // Without a hold on the pages read, the failed page could hold it, so the state stays unknown, as for one failed page.
-  @Test func laterPageFailureWithoutHoldForPullRequestPipelineIsUnknown() async throws {
-    let page = try pageData([
-      ["id": "with-pr", "vcs": vcs(branch: "feature/x", reviewUrl: "https://github.com/acme/app-web/pull/7")]
-    ])
-    let firstPage = try JSONSerialization.data(withJSONObject: [
-      "items": [["id": "build-2", "name": "build", "status": "running", "created_at": "2027-01-15T09:00:00.000Z"]],
       "next_page_token": "page-2",
     ])
     let transport = StubTransport { request in
