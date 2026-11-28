@@ -40,7 +40,7 @@ func carbonModifiers(for modifiers: KeyModifiers) -> UInt32 {
   // "TOWR" as a four-character code. Carbon needs an ID for each hot key; Tower registers only one.
   private static let signature: OSType = 0x544F_5752
 
-  init(defaults: UserDefaults = .standard) {
+  init(defaults: UserDefaults = DemoLaunch.settingsDefaults) {
     self.defaults = defaults
   }
 

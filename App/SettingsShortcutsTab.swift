@@ -61,7 +61,7 @@ func recordedCombo(from event: NSEvent) -> KeyCombo {
   // The Settings window. The recorder listens only to its keys and stops when it loses focus.
   @ObservationIgnored private weak var recordingWindow: NSWindow?
 
-  init(globalHotKey: GlobalHotKey, defaults: UserDefaults = .standard) {
+  init(globalHotKey: GlobalHotKey, defaults: UserDefaults = DemoLaunch.settingsDefaults) {
     self.globalHotKey = globalHotKey
     self.defaults = defaults
     shortcuts = ShortcutSettings.loadAll(defaults: defaults)
@@ -156,7 +156,7 @@ func recordedCombo(from event: NSEvent) -> KeyCombo {
 struct SettingsShortcutsTab: View {
   @State private var recorder: ShortcutRecorder
 
-  init(globalHotKey: GlobalHotKey, defaults: UserDefaults = .standard) {
+  init(globalHotKey: GlobalHotKey, defaults: UserDefaults = DemoLaunch.settingsDefaults) {
     _recorder = State(initialValue: ShortcutRecorder(globalHotKey: globalHotKey, defaults: defaults))
   }
 

@@ -59,7 +59,7 @@ Run the `Tower` scheme. The cab icon appears in the menu bar. Tower has no Dock 
 
 `project.yml` is the source of the Xcode project. Do not edit `Tower.xcodeproj` by hand; it is generated and gitignored.
 
-To see the panel with fake data, launch a Debug build with `-demo <scenario>`. Demo data makes no network calls and does not write the cache. Scenarios: `typical` (every section), `long-list` (enough rows to scroll), `clear-skies`, `offline`, `auth-failure`, `notify`, `update` (typical data and a fake newer version, for the update notice; the button is "Download", and Check for Updates fails but keeps the known version). Add `-demoBrewPath <path>` to run a stand-in brew script for the Update button. Never pass the real brew with it, because Update would then install a real version.
+To see the panel with fake data, launch a Debug build with `-demo <scenario>`. Demo data makes no network calls, does not write the cache, and keeps settings changes in a separate store that each demo run clears. Scenarios: `typical` (every section), `long-list` (enough rows to scroll), `clear-skies`, `offline`, `auth-failure`, `notify`, `update` (typical data and a fake newer version, for the update notice; the button is "Download", and Check for Updates fails but keeps the known version). Add `-demoBrewPath <path>` to run a stand-in brew script for the Update button. Never pass the real brew with it, because Update would then install a real version.
 
 ```bash
 open path/to/Debug/Tower.app --args -demo long-list

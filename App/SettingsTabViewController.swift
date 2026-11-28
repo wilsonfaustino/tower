@@ -98,6 +98,7 @@ enum SettingsTab: Hashable, CaseIterable {
         }
       }
       .scrollBounceBehavior(.basedOnSize)
+      .defaultAppStorage(DemoLaunch.settingsDefaults)
     )
     // Without this, constraints from the SwiftUI size resize the window at once, without animation.
     hostingController.sizingOptions = []

@@ -12,7 +12,7 @@ enum NotificationSettingsKeys {
   static func key(_ kind: NotificationEventKind) -> String { "notify.\(kind.rawValue)" }
 
   // A switch the owner never touched has no value, and it counts as on.
-  static func enabledKinds(defaults: UserDefaults = .standard) -> Set<NotificationEventKind> {
+  static func enabledKinds(defaults: UserDefaults = DemoLaunch.settingsDefaults) -> Set<NotificationEventKind> {
     Set(NotificationEventKind.allCases.filter { defaults.object(forKey: key($0)) as? Bool ?? true })
   }
 }
