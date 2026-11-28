@@ -12,7 +12,7 @@ struct UpdateControls: View {
       switch appUpdater.state {
       case .unknown, .preparing:
         progress("Checking Homebrew...")
-      case .unavailable:
+      case .inconclusive, .unavailable:
         downloadButton
       case .ready, .failed, .noNewVersion:
         updateButton
@@ -32,7 +32,7 @@ struct UpdateControls: View {
     }
   }
 
-  // Homebrew did not install this copy, so a brew command would not update it.
+  // Homebrew did not install this copy, or brew did not answer, so a brew command may not update it.
   private var downloadButton: some View {
     Button("Download") {
       NSWorkspace.shared.open(ReleaseCheck.latestReleasePageURL)

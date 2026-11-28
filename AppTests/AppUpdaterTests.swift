@@ -70,6 +70,21 @@ private func makeFakeBrew(
     #expect(await preparedUpdater(brewURLs: []).upgradeCommand == nil)
   }
 
+  // A brew that did not answer may own the cask: Download for now, and the next appearance asks again.
+  @Test func aBrewThatDoesNotAnswerIsInconclusiveAndAskedAgain() async {
+    var findCount = 0
+    let appUpdater = AppUpdater(findBrews: {
+      findCount += 1
+      return ["/nonexistent/brew"]
+    })
+    await appUpdater.prepareIfNeeded()
+    #expect(appUpdater.state == .inconclusive)
+    render(UpdateControls(appUpdater: appUpdater))
+    await appUpdater.prepareIfNeeded()
+    #expect(findCount >= 2)
+    #expect(appUpdater.upgradeCommand == nil)
+  }
+
   @Test func noBrewOwnsTheCaskMeansUnavailable() async throws {
     let brewWithoutCask = try makeFakeBrew(listExitStatus: 1)
     defer { try? FileManager.default.removeItem(at: brewWithoutCask) }

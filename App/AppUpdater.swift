@@ -7,7 +7,8 @@ import Observation
 @Observable
 final class AppUpdater {
   enum State {
-    case unknown, preparing, unavailable, ready, checking, updating, failed, noNewVersion
+    // inconclusive: a brew did not finish, so it may own the cask; the next time the controls appear, they ask again.
+    case unknown, preparing, inconclusive, unavailable, ready, checking, updating, failed, noNewVersion
   }
 
   private(set) var state = State.unknown
@@ -22,7 +23,7 @@ final class AppUpdater {
 
   // Runs once per launch. .preparing is set before the first await, so a second control on screen cannot start a second check.
   func prepareIfNeeded() async {
-    guard state == .unknown else { return }
+    guard state == .unknown || state == .inconclusive else { return }
     state = .preparing
     // Demo mode runs only the brew from -demoBrewPath, so the Update button cannot install a real version by accident.
     let candidateBrewPaths = DemoLaunch.isActive ? (DemoLaunch.brewPath.map { [$0] } ?? []) : findBrews()
@@ -39,8 +40,7 @@ final class AppUpdater {
       case nil: hasUnfinishedCheck = true
       }
     }
-    // A brew that did not finish may own the cask; the next time the controls appear, they ask again.
-    state = hasUnfinishedCheck ? .unknown : .unavailable
+    state = hasUnfinishedCheck ? .inconclusive : .unavailable
   }
 
   // nil until a brew that owns this copy is known, so nobody copies a command that would update another copy.
