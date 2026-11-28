@@ -20,10 +20,13 @@ enum DemoLaunch {
   static let isActive = scenario != nil
   // Only the notify scenario posts real notifications, so it can test the banner and its click.
   static let postsNotifications = scenario?.name == .notify
+  // `-demoBrewPath <path>`: the brew that a demo run uses for the Update button. Without it, demo mode runs no brew.
+  static let brewPath = isActive ? UserDefaults.standard.string(forKey: "demoBrewPath") : nil
 }
 #else
 enum DemoLaunch {
   static let isActive = false
   static let postsNotifications = false
+  static let brewPath: String? = nil
 }
 #endif

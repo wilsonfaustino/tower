@@ -22,13 +22,10 @@ final class AppUpdater {
   func prepareIfNeeded() async {
     guard state == .unknown else { return }
     state = .preparing
-    // Demo mode never runs brew, so the Update button cannot install a real version.
-    guard !DemoLaunch.isActive else {
-      state = .unavailable
-      return
-    }
+    // Demo mode runs only the brew from -demoBrewPath, so the Update button cannot install a real version by accident.
+    let candidateBrewPaths = DemoLaunch.isActive ? (DemoLaunch.brewPath.map { [$0] } ?? []) : findBrews()
     var hasUnfinishedCheck = false
-    for candidateBrewPath in findBrews() {
+    for candidateBrewPath in candidateBrewPaths {
       switch await BrewUpgrade.isInstalledByCask(brewPath: candidateBrewPath, caskFullName: BrewUpgrade.caskFullName) {
       case true:
         brewPath = candidateBrewPath
