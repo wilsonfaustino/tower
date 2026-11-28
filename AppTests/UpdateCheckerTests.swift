@@ -59,8 +59,15 @@ private struct FetchFailure: Error {}
     }
     _ = await checker.checkNow()
     shouldFail.value = true
-    #expect(await checker.checkNow() == .failed)
+    // The known newer version still stands, so Check for Updates opens the panel instead of an error alert.
+    #expect(await checker.checkNow() == .newer("0.5.0"))
     #expect(checker.availableVersion == "0.5.0")
+  }
+
+  @Test func failedCheckWithNoKnownVersionFails() async {
+    let checker = makeChecker { _ in throw FetchFailure() }
+    #expect(await checker.checkNow() == .failed)
+    #expect(checker.availableVersion == nil)
   }
 
   @Test func missingBundleVersionFailsWithoutAFetch() async {
@@ -79,14 +86,15 @@ private struct FetchFailure: Error {}
       fetchCount.increment()
       return "0.5.0"
     }
-    checker.demoScenario = DemoScenario(name: .update, now: .now)
-    checker.start()
-    #expect(checker.availableVersion == "1.0.0")
-    #expect(await checker.checkNow() == .newer("1.0.0"))
     checker.demoScenario = DemoScenario(name: .typical, now: .now)
     #expect(await checker.checkNow() == .upToDate("0.4.0"))
     checker.demoScenario = DemoScenario(name: .offline, now: .now)
     #expect(await checker.checkNow() == .failed)
+    // The update scenario's check fails, and the version that start() found still stands.
+    checker.demoScenario = DemoScenario(name: .update, now: .now)
+    checker.start()
+    #expect(checker.availableVersion == "1.0.0")
+    #expect(await checker.checkNow() == .newer("1.0.0"))
     #expect(fetchCount.value == 0)
   }
 
