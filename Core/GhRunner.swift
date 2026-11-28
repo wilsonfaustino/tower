@@ -69,7 +69,8 @@ public enum GhRunner {
         if interruptsAtTimeLimit {
           process.interrupt()
           let graceEnd = ContinuousClock.now + interruptGracePeriod
-          while process.isRunning, ContinuousClock.now < graceEnd {
+          // A child can still be cleaning up after brew exits, so the grace period lasts while any of the group runs.
+          while process.isRunning || processGroup.map({ killpg($0, 0) == 0 }) == true, ContinuousClock.now < graceEnd {
             try? await Task.sleep(for: .milliseconds(50))
           }
           await kill(process, processGroup: processGroup)

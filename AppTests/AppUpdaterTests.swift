@@ -73,14 +73,20 @@ private func makeFakeBrew(
   // A brew that did not answer may own the cask: Download for now, and the next appearance asks again.
   @Test func prepareAsksAgainAfterAnInconclusiveCheck() async {
     var findCount = 0
-    let appUpdater = AppUpdater(findBrews: {
+    var stateDuringRetry: AppUpdater.State?
+    var appUpdater: AppUpdater?
+    appUpdater = AppUpdater(findBrews: {
       findCount += 1
+      // Read while the retry runs: the row must keep Download, not go back to "Checking Homebrew...".
+      if findCount == 2 { stateDuringRetry = appUpdater?.state }
       return ["/nonexistent/brew"]
     })
+    guard let appUpdater else { return }
     await appUpdater.prepareIfNeeded()
     #expect(appUpdater.state == .inconclusive)
     await appUpdater.prepareIfNeeded()
     #expect(findCount == 2)
+    #expect(stateDuringRetry == .inconclusive)
     #expect(appUpdater.state == .inconclusive)
     #expect(appUpdater.upgradeCommand == nil)
   }
