@@ -71,7 +71,7 @@ private func makeFakeBrew(
   }
 
   // A brew that did not answer may own the cask: Download for now, and the next appearance asks again.
-  @Test func aBrewThatDoesNotAnswerIsInconclusiveAndAskedAgain() async {
+  @Test func prepareAsksAgainAfterAnInconclusiveCheck() async {
     var findCount = 0
     let appUpdater = AppUpdater(findBrews: {
       findCount += 1
@@ -79,9 +79,9 @@ private func makeFakeBrew(
     })
     await appUpdater.prepareIfNeeded()
     #expect(appUpdater.state == .inconclusive)
-    render(UpdateControls(appUpdater: appUpdater))
     await appUpdater.prepareIfNeeded()
-    #expect(findCount >= 2)
+    #expect(findCount == 2)
+    #expect(appUpdater.state == .inconclusive)
     #expect(appUpdater.upgradeCommand == nil)
   }
 
@@ -135,6 +135,7 @@ private func makeFakeBrew(
   @Test func controlsRenderForEveryReachableState() async throws {
     let unavailableUpdater = await preparedUpdater(brewURLs: [])
     render(UpdateControls(appUpdater: unavailableUpdater))
+    render(UpdateControls(appUpdater: await preparedUpdater(brewURLs: [URL(fileURLWithPath: "/nonexistent/brew")])))
     render(UpdateStatusRow(appUpdater: unavailableUpdater))
 
     let fakeBrew = try makeFakeBrew(listExitStatus: 0, updateExitStatus: 1)

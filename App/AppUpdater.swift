@@ -15,16 +15,20 @@ final class AppUpdater {
   @ObservationIgnored private(set) var brewPath: String?
   @ObservationIgnored private let findBrews: () -> [String]
   @ObservationIgnored private let bundleURL: URL
+  @ObservationIgnored private var isAskingBrew = false
 
   init(findBrews: @escaping () -> [String] = { BrewUpgrade.findBrews() }, bundleURL: URL = Bundle.main.bundleURL) {
     self.findBrews = findBrews
     self.bundleURL = bundleURL
   }
 
-  // Runs once per launch. .preparing is set before the first await, so a second control on screen cannot start a second check.
+  // Runs once per launch, and again after an inconclusive check. isAskingBrew is set before the first await, so a
+  // second control on screen cannot start a second check. A retry keeps Download on screen while brew answers.
   func prepareIfNeeded() async {
-    guard state == .unknown || state == .inconclusive else { return }
-    state = .preparing
+    guard state == .unknown || state == .inconclusive, !isAskingBrew else { return }
+    isAskingBrew = true
+    defer { isAskingBrew = false }
+    if state == .unknown { state = .preparing }
     // Demo mode runs only the brew from -demoBrewPath, so the Update button cannot install a real version by accident.
     let candidateBrewPaths = DemoLaunch.isActive ? (DemoLaunch.brewPath.map { [$0] } ?? []) : findBrews()
     var hasUnfinishedCheck = false
@@ -69,7 +73,8 @@ final class AppUpdater {
       return
     }
     let currentVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-    guard BrewUpgrade.installedVersionIsNewer(bundleURL: bundleURL, currentVersion: currentVersion) else {
+    // A relaunch would drop the demo arguments and start real data and Keychain access, so demo mode never relaunches.
+    guard !DemoLaunch.isActive, BrewUpgrade.installedVersionIsNewer(bundleURL: bundleURL, currentVersion: currentVersion) else {
       state = .noNewVersion
       return
     }
