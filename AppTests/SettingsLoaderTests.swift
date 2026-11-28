@@ -106,3 +106,14 @@ struct GitHubSettingsLoaderTests {
     #expect(GitHubSettingsKeys.logins(["ana", "rui"], adding: "ANA") == ["ana", "rui"])
   }
 }
+
+struct DemoSettingsDefaultsTests {
+  // A demo run starts with no settings that an earlier demo run saved.
+  @Test func emptyDefaultsDropsWhatAnEarlierRunSaved() {
+    let suiteName = "tower-tests-\(UUID().uuidString)"
+    UserDefaults(suiteName: suiteName)!.set("acme", forKey: GitHubSettingsKeys.organizations)
+    let defaults = DemoLaunch.emptyDefaults(suiteName: suiteName)
+    #expect(defaults.string(forKey: GitHubSettingsKeys.organizations) == nil)
+    defaults.removePersistentDomain(forName: suiteName)
+  }
+}

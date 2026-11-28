@@ -48,7 +48,7 @@ enum SettingsTab: Hashable, CaseIterable {
     // The window keeps the title "Tower Settings" for every tab.
     canPropagateSelectedChildViewControllerTitle = false
     addTab(.general, content: SettingsGeneralTab())
-    addTab(.shortcuts, content: SettingsShortcutsTab(globalHotKey: globalHotKey, defaults: DemoLaunch.settingsDefaults))
+    addTab(.shortcuts, content: SettingsShortcutsTab(globalHotKey: globalHotKey))
     addTab(.github, content: SettingsGitHubTab(store: store))
     addTab(.jira, content: SettingsJiraTab(store: store))
     addTab(.circleci, content: SettingsCircleCITab(store: store))

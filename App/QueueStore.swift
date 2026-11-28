@@ -157,9 +157,7 @@ struct UndoableDismissal: Equatable {
     loadCircleCISettings: @escaping () -> CircleCISettings? = { CircleCISettingsKeys.load() },
     loadGitHubOrganizations: @escaping () -> [String] = { GitHubSettingsKeys.loadOrganizations() },
     notifier: (any Notifier)? = nil,
-    loadEnabledNotificationKinds: @escaping () -> Set<NotificationEventKind> = {
-      NotificationSettingsKeys.enabledKinds(defaults: DemoLaunch.settingsDefaults)
-    },
+    loadEnabledNotificationKinds: @escaping () -> Set<NotificationEventKind> = { NotificationSettingsKeys.enabledKinds() },
     defaults: UserDefaults = .standard,
     undoDuration: Duration = .seconds(5)
   ) {

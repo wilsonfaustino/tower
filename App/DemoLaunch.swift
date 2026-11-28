@@ -24,12 +24,14 @@ enum DemoLaunch {
   static let brewPath = isActive ? UserDefaults.standard.string(forKey: "demoBrewPath") : nil
   // Settings that a demo run changes go to this store, so they never reach the real settings. Each demo run starts
   // it empty. Launch arguments such as `-panelLayout` still apply, because every store reads the argument domain.
-  @MainActor static let settingsDefaults: UserDefaults = {
-    guard isActive else { return .standard }
-    let suiteName = "dev.wilsonfaustino.Tower.demo"
+  // UserDefaults is thread-safe, so any actor can read this store.
+  nonisolated(unsafe) static let settingsDefaults =
+    isActive ? emptyDefaults(suiteName: "dev.wilsonfaustino.Tower.demo") : .standard
+
+  static func emptyDefaults(suiteName: String) -> UserDefaults {
     UserDefaults.standard.removePersistentDomain(forName: suiteName)
     return UserDefaults(suiteName: suiteName)!
-  }()
+  }
 }
 #else
 import Foundation
@@ -38,6 +40,6 @@ enum DemoLaunch {
   static let isActive = false
   static let postsNotifications = false
   static let brewPath: String? = nil
-  @MainActor static let settingsDefaults = UserDefaults.standard
+  nonisolated(unsafe) static let settingsDefaults = UserDefaults.standard
 }
 #endif

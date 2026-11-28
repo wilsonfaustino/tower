@@ -4,7 +4,7 @@ import SwiftUI
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
   let store = QueueStore(notifier: AppDelegate.notifier)
   let updateChecker = UpdateChecker()
-  let globalHotKey = GlobalHotKey(defaults: DemoLaunch.settingsDefaults)
+  let globalHotKey = GlobalHotKey()
   // Hosted unit tests and demo mode (except notify) get no notifier, so they never post or ask for permission.
   private static let notifier: UserNotificationNotifier? =
     ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
@@ -42,7 +42,7 @@ import SwiftUI
     globalHotKey.onPress = { [weak self] in self?.statusItemController?.toggleFromHotKey() }
     globalHotKey.start()
     // macOS shows the prompt only once. Later calls return the saved answer.
-    if !NotificationSettingsKeys.enabledKinds(defaults: DemoLaunch.settingsDefaults).isEmpty { Self.notifier?.requestAuthorization() }
+    if !NotificationSettingsKeys.enabledKinds().isEmpty { Self.notifier?.requestAuthorization() }
     store.start()
     updateChecker.start()
   }
