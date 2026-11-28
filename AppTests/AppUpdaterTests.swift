@@ -74,14 +74,14 @@ private func makeFakeBrew(
   @Test func prepareAsksAgainAfterAnInconclusiveCheck() async {
     var findCount = 0
     var stateDuringRetry: AppUpdater.State?
-    var appUpdater: AppUpdater?
-    appUpdater = AppUpdater(findBrews: {
+    weak var weakUpdater: AppUpdater?
+    let appUpdater = AppUpdater(findBrews: {
       findCount += 1
       // Read while the retry runs: the row must keep Download, not go back to "Checking Homebrew...".
-      if findCount == 2 { stateDuringRetry = appUpdater?.state }
+      if findCount == 2 { stateDuringRetry = weakUpdater?.state }
       return ["/nonexistent/brew"]
     })
-    guard let appUpdater else { return }
+    weakUpdater = appUpdater
     await appUpdater.prepareIfNeeded()
     #expect(appUpdater.state == .inconclusive)
     await appUpdater.prepareIfNeeded()
