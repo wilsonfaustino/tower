@@ -22,6 +22,8 @@ public struct CircleCIClient: Sendable {
   private static let setupPipelineStates: Set<String> = ["setup-pending", "setup", "pending"]
   // Keeps a burst of workflow requests small for an owner with many recent pipelines.
   private static let maxWorkflowRequestsInFlight = 4
+  // A pipeline with many reruns lists its workflows on more than one page. The cap stops a page token that never ends.
+  private static let maxWorkflowPages = 10
 
   private let settings: CircleCISettings?
   private let transport: HTTPTransport
@@ -74,31 +76,44 @@ public struct CircleCIClient: Sendable {
       pipeline.state = .failed
       return pipeline
     }
-    guard let workflowURL = Self.apiURL("pipeline/\(pipeline.id)/workflow") else {
-      throw .unexpected("CircleCI response did not decode")
-    }
-    let workflows: WorkflowList
+    let workflows: [WorkflowList.Workflow]
     do {
-      workflows = try await get(workflowURL, token: token)
+      workflows = try await allWorkflows(pipelineId: pipeline.id, token: token)
     } catch .unexpected where pipeline.hasPullRequest {
       // The panel never shows this pipeline, so an unexpected answer (bad status or body) keeps the placeholder state
       // and fails nothing else. Authentication and network failures still fail the source.
       return pipeline
     }
-    if workflows.items.isEmpty {
+    if workflows.isEmpty {
       // No workflows means setup still runs, or the config filters removed every workflow.
       pipeline.state = Self.setupPipelineStates.contains(candidate.pipelineState) ? .running : .canceled
     } else {
       // A rerun adds a new workflow with the same name, so only the newest run of each name counts.
-      let newestRuns = Dictionary(grouping: workflows.items, by: \.name).values.compactMap { runs in
+      let newestRuns = Dictionary(grouping: workflows, by: \.name).values.compactMap { runs in
         runs.max { $0.createdAt < $1.createdAt }
       }
       pipeline.state = Self.state(workflowStatuses: newestRuns.map(\.status))
       pipeline.failedWorkflowIds = newestRuns.filter { Self.failedStatuses.contains($0.status) }.map(\.id).sorted()
       // A rerun adds a newer workflow, so a dismissed pipeline that fails again shows again.
-      pipeline.newestWorkflowId = workflows.items.max { $0.createdAt < $1.createdAt }?.id
+      pipeline.newestWorkflowId = workflows.max { $0.createdAt < $1.createdAt }?.id
     }
     return pipeline
+  }
+
+  private func allWorkflows(pipelineId: String, token: String) async throws(SourceFailure) -> [WorkflowList.Workflow] {
+    guard let workflowURL = Self.apiURL("pipeline/\(pipelineId)/workflow") else {
+      throw .unexpected("CircleCI response did not decode")
+    }
+    var workflows: [WorkflowList.Workflow] = []
+    var pageToken: String?
+    for _ in 0..<Self.maxWorkflowPages {
+      let pageURL = pageToken.map { workflowURL.appending(queryItems: [URLQueryItem(name: "page-token", value: $0)]) }
+      let page: WorkflowList = try await get(pageURL ?? workflowURL, token: token)
+      workflows += page.items
+      guard let nextPageToken = page.nextPageToken else { break }
+      pageToken = nextPageToken
+    }
+    return workflows
   }
 
   // Runs up to maxConcurrent requests at a time and keeps the input order. The first failure in input order wins.
@@ -218,4 +233,5 @@ private struct WorkflowList: Decodable {
   }
 
   var items: [Workflow]
+  var nextPageToken: String?
 }
