@@ -8,6 +8,8 @@ public enum GhRunner {
   public static let defaultTimeout: Duration = .seconds(30)
   // After SIGINT, brew needs time to clean up and release its lock. A retry that starts too early hits that lock.
   static let interruptGracePeriod: Duration = .seconds(10)
+  // A process in an uninterruptible kernel wait (a hung network volume) outlives SIGKILL; stop waiting for it then.
+  static let killWaitLimit: Duration = .seconds(5)
 
   struct Output: Sendable {
     let exitStatus: Int32
@@ -22,8 +24,8 @@ public enum GhRunner {
 
   // stderr goes to /dev/null unless readsStandardError is true. stdin is always empty, so a prompt fails at once.
   // interruptsAtTimeLimit sends SIGINT instead of SIGTERM: brew update cleans up its fetch children on SIGINT only.
-  // It waits up to interruptGracePeriod for the process to exit. Then it kills the process group and waits for the
-  // process to exit before it reports the time limit, so a retry cannot meet a brew that still holds its lock.
+  // It waits up to interruptGracePeriod for the process to exit. Then it kills what is left of the process group and
+  // waits for it to go before it reports the time limit, so a retry cannot meet a brew that still holds its lock.
   static func run(
     path: String,
     arguments: [String],
@@ -54,6 +56,7 @@ public enum GhRunner {
         run.end(with: .launchFailed)
         return
       }
+      let processGroup = ownProcessGroup(of: process.processIdentifier)
       outputPipe.fileHandleForReading.readabilityHandler = { run.read(from: $0, isStandardError: false) }
       errorPipe?.fileHandleForReading.readabilityHandler = { run.read(from: $0, isStandardError: true) }
       timeoutTask = Task {
@@ -69,10 +72,7 @@ public enum GhRunner {
           while process.isRunning, ContinuousClock.now < graceEnd {
             try? await Task.sleep(for: .milliseconds(50))
           }
-          if process.isRunning {
-            killProcessGroup(of: process.processIdentifier)
-            while process.isRunning { try? await Task.sleep(for: .milliseconds(50)) }
-          }
+          await kill(process, processGroup: processGroup)
         } else {
           process.terminate()
         }
@@ -83,14 +83,24 @@ public enum GhRunner {
     return try result.get()
   }
 
-  // brew's children (git fetch) inherit its lock, so they must stop too. Process starts each tool as the leader of
-  // its own group. The check keeps a tool that shares this app's group from taking the app down with it.
-  private static func killProcessGroup(of processIdentifier: pid_t) {
+  // Process starts each tool as the leader of its own group. nil when it did not, so a tool that shares this
+  // app's group cannot take the app down with it.
+  private static func ownProcessGroup(of processIdentifier: pid_t) -> pid_t? {
     let processGroup = getpgid(processIdentifier)
-    if processGroup == processIdentifier, processGroup != getpgid(0) {
+    return processGroup == processIdentifier && processGroup != getpgid(0) ? processGroup : nil
+  }
+
+  // brew's children (git fetch) inherit its lock and can outlive brew, so the whole group goes, even after brew exits.
+  private static func kill(_ process: Process, processGroup: pid_t?) async {
+    if let processGroup {
       killpg(processGroup, SIGKILL)
-    } else {
-      kill(processIdentifier, SIGKILL)
+    } else if process.isRunning {
+      Darwin.kill(process.processIdentifier, SIGKILL)
+    }
+    let waitEnd = ContinuousClock.now + killWaitLimit
+    // killpg with signal 0 fails once no process of the group is left.
+    while process.isRunning || processGroup.map({ killpg($0, 0) == 0 }) == true, ContinuousClock.now < waitEnd {
+      try? await Task.sleep(for: .milliseconds(50))
     }
   }
 }

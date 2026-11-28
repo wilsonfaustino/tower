@@ -67,7 +67,7 @@ private func makeFakeBrew(
     defer { try? FileManager.default.removeItem(at: brewWithCask) }
     let appUpdater = await preparedUpdater(brewURLs: [brewWithCask])
     #expect(appUpdater.upgradeCommand == "\(brewWithCask.path) upgrade --cask \(BrewUpgrade.caskFullName)")
-    #expect(await preparedUpdater(brewURLs: []).upgradeCommand == ReleaseCheck.upgradeCommand)
+    #expect(await preparedUpdater(brewURLs: []).upgradeCommand == nil)
   }
 
   @Test func noBrewOwnsTheCaskMeansUnavailable() async throws {

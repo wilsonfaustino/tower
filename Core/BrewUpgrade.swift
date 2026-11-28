@@ -52,7 +52,7 @@ public enum BrewUpgrade {
       .contains { $0.resolvingSymlinksInPath().path == bundlePath }
   }
 
-  // brew 7 prints one path per line, the app as its Caskroom symlink. An older brew prints "<path> (N files, size)".
+  // Piped, brew prints one path per line, the app as its Caskroom symlink. A terminal adds " (N files, size)".
   static func listedAppURLs(listOutput: String) -> [URL] {
     listOutput.split(separator: "\n").compactMap { line in
       guard let appRange = line.range(of: ".app", options: .backwards), line.hasPrefix("/") else { return nil }

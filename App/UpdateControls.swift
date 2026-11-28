@@ -2,7 +2,7 @@ import AppKit
 import Core
 import SwiftUI
 
-// The update row's controls in the popover and in Settings > About. Copy brew command and Download are never disabled.
+// The update row's controls in the popover and in Settings > About. Download is never disabled.
 // After a failed or empty update, UpdateStatusRow shows the status and Copy brew command on a second line.
 struct UpdateControls: View {
   let appUpdater: AppUpdater
@@ -11,7 +11,7 @@ struct UpdateControls: View {
     HStack(spacing: Theme.Spacing.s) {
       switch appUpdater.state {
       case .unknown, .preparing:
-        CopyBrewCommandButton(command: appUpdater.upgradeCommand)
+        progress("Checking Homebrew...")
       case .unavailable:
         downloadButton
       case .ready, .failed, .noNewVersion:
@@ -54,13 +54,13 @@ struct UpdateStatusRow: View {
   let appUpdater: AppUpdater
 
   var body: some View {
-    if let statusMessage = appUpdater.statusMessage {
+    if let statusMessage = appUpdater.statusMessage, let upgradeCommand = appUpdater.upgradeCommand {
       HStack(spacing: Theme.Spacing.s) {
         Text(statusMessage)
           .font(Theme.Fonts.rowMeta)
           .foregroundStyle(appUpdater.state == .failed ? AnyShapeStyle(.orange) : AnyShapeStyle(Theme.textSecondary))
         Spacer()
-        CopyBrewCommandButton(command: appUpdater.upgradeCommand)
+        CopyBrewCommandButton(command: upgradeCommand)
           .controlSize(.small)
       }
     }

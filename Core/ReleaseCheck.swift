@@ -4,7 +4,6 @@ import Foundation
 // Authorization header and never reads the gh token.
 public enum ReleaseCheck {
   static let latestReleaseURL = URL(string: "https://api.github.com/repos/wilsonfaustino/tower/releases/latest")!
-  public static let upgradeCommand = "brew upgrade --cask wilsonfaustino/tap/tower-menubar"
   // For a copy that Homebrew did not install, such as a zip download.
   public static let latestReleasePageURL = URL(string: "https://github.com/wilsonfaustino/tower/releases/latest")!
 

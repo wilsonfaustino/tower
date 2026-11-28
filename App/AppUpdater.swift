@@ -43,8 +43,9 @@ final class AppUpdater {
     state = hasUnfinishedCheck ? .unknown : .unavailable
   }
 
-  var upgradeCommand: String {
-    brewPath.map(BrewUpgrade.upgradeCommand(brewPath:)) ?? ReleaseCheck.upgradeCommand
+  // nil until a brew that owns this copy is known, so nobody copies a command that would update another copy.
+  var upgradeCommand: String? {
+    brewPath.map(BrewUpgrade.upgradeCommand(brewPath:))
   }
 
   var statusMessage: String? {

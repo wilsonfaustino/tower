@@ -60,11 +60,12 @@ enum UpdateCheckResult: Equatable {
       if let demoScenario { return keepingKnownVersion(demoResult(demoScenario)) }
     #endif
     if let inFlightCheck { return await inFlightCheck.value }
-    let check = Task { await fetchResult() }
+    // The rule runs inside the shared task, so a caller that joins a running check gets the same result.
+    let check = Task { keepingKnownVersion(await fetchResult()) }
     inFlightCheck = check
     let result = await check.value
     inFlightCheck = nil
-    return keepingKnownVersion(result)
+    return result
   }
 
   // A newer version found earlier still stands after a failed check, so the caller shows it instead of an error.

@@ -74,7 +74,7 @@ private func makeAppBundle(version: String?) throws -> URL {
   #expect(await BrewUpgrade.upgrade(brewPath: "/nonexistent/brew", caskFullName: caskFullName) == .failed)
 }
 
-// brew 7 lists the Caskroom copy, a symlink to the app in appdir. An older brew adds "(N files, size)".
+// Piped, brew lists the Caskroom copy, a symlink to the app in appdir. In a terminal it adds "(N files, size)".
 private func makeListingBrew(listedAppPaths: [String], exitStatus: Int32 = 0) throws -> FakeBrew {
   let listing = listedAppPaths.map { "echo '\($0)'" }.joined(separator: "\n")
   return try FakeBrew(exitStatus: exitStatus, body: "\(listing)\nexit \(exitStatus)\n")
@@ -95,7 +95,7 @@ private func makeListingBrew(listedAppPaths: [String], exitStatus: Int32 = 0) th
   #expect(await BrewUpgrade.caskOwnsBundle(brewPath: fakeBrew.path, caskFullName: caskFullName, bundleURL: bundleURL) == true)
 }
 
-@Test func caskOwnsTheBundleInTheOlderListFormat() async throws {
+@Test func caskOwnsTheBundleInTheTerminalListFormat() async throws {
   let bundleURL = try makeAppBundle(version: "0.8.0")
   defer { try? FileManager.default.removeItem(at: bundleURL) }
   let fakeBrew = try makeListingBrew(listedAppPaths: ["==> App", "\(bundleURL.path) (128 files, 5.1MB)"])

@@ -139,6 +139,33 @@ private struct FetchFailure: Error {}
     _ = await checker.checkNow()
     #expect(fetchCount.value == 2)
   }
+
+  // Check for Updates can join the daily check. When that check fails, the joining caller also keeps the known version.
+  @Test func joiningAFailingCheckKeepsTheKnownVersion() async {
+    let fetchCount = LockedCounter()
+    let (releaseGate, openGate) = AsyncStream<Void>.makeStream()
+    let checker = makeChecker { _ in
+      switch fetchCount.incrementAndGet() {
+      case 1: return "0.5.0"
+      case 2:
+        for await _ in releaseGate {}
+        throw FetchFailure()
+      default: throw FetchFailure()
+      }
+    }
+    _ = await checker.checkNow()
+    let firstCheck = Task { await checker.checkNow() }
+    await yieldUntilTrue { fetchCount.value == 2 }
+    let secondStarted = LockedFlag()
+    let secondCheck = Task {
+      secondStarted.value = true
+      return await checker.checkNow()
+    }
+    await yieldUntilTrue { secondStarted.value }
+    openGate.finish()
+    #expect(await [firstCheck.value, secondCheck.value] == [.newer("0.5.0"), .newer("0.5.0")])
+    #expect(fetchCount.value == 2)
+  }
 }
 
 final class LockedFlag: @unchecked Sendable {
