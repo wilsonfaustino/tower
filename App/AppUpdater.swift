@@ -13,9 +13,11 @@ final class AppUpdater {
   private(set) var state = State.unknown
   @ObservationIgnored private(set) var brewPath: String?
   @ObservationIgnored private let findBrews: () -> [String]
+  @ObservationIgnored private let bundleURL: URL
 
-  init(findBrews: @escaping () -> [String] = { BrewUpgrade.findBrews() }) {
+  init(findBrews: @escaping () -> [String] = { BrewUpgrade.findBrews() }, bundleURL: URL = Bundle.main.bundleURL) {
     self.findBrews = findBrews
+    self.bundleURL = bundleURL
   }
 
   // Runs once per launch. .preparing is set before the first await, so a second control on screen cannot start a second check.
@@ -26,7 +28,9 @@ final class AppUpdater {
     let candidateBrewPaths = DemoLaunch.isActive ? (DemoLaunch.brewPath.map { [$0] } ?? []) : findBrews()
     var hasUnfinishedCheck = false
     for candidateBrewPath in candidateBrewPaths {
-      switch await BrewUpgrade.isInstalledByCask(brewPath: candidateBrewPath, caskFullName: BrewUpgrade.caskFullName) {
+      let caskOwnsBundle = await BrewUpgrade.caskOwnsBundle(
+        brewPath: candidateBrewPath, caskFullName: BrewUpgrade.caskFullName, bundleURL: bundleURL)
+      switch caskOwnsBundle {
       case true:
         brewPath = candidateBrewPath
         state = .ready
@@ -37,6 +41,10 @@ final class AppUpdater {
     }
     // A brew that did not finish may own the cask; the next time the controls appear, they ask again.
     state = hasUnfinishedCheck ? .unknown : .unavailable
+  }
+
+  var upgradeCommand: String {
+    brewPath.map(BrewUpgrade.upgradeCommand(brewPath:)) ?? ReleaseCheck.upgradeCommand
   }
 
   var statusMessage: String? {
@@ -60,7 +68,7 @@ final class AppUpdater {
       return
     }
     let currentVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-    guard BrewUpgrade.installedVersionIsNewer(bundleURL: Bundle.main.bundleURL, currentVersion: currentVersion) else {
+    guard BrewUpgrade.installedVersionIsNewer(bundleURL: bundleURL, currentVersion: currentVersion) else {
       state = .noNewVersion
       return
     }

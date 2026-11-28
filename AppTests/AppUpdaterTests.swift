@@ -1,4 +1,5 @@
 import AppKit
+import Core
 import Foundation
 import SwiftUI
 import Testing
@@ -6,12 +7,16 @@ import Testing
 @testable import Tower
 
 // A stand-in brew that exits with the given status for each subcommand: `list`, `update` and `upgrade`.
-private func makeFakeBrew(listExitStatus: Int32, updateExitStatus: Int32 = 0, upgradeExitStatus: Int32 = 0) throws -> URL {
+// `list` prints the app path like brew does; by default the test host, so the cask owns the running copy.
+private func makeFakeBrew(
+  listExitStatus: Int32, updateExitStatus: Int32 = 0, upgradeExitStatus: Int32 = 0,
+  listedAppPath: String = Bundle.main.bundlePath
+) throws -> URL {
   let scriptURL = FileManager.default.temporaryDirectory.appending(path: "fake-brew-\(UUID().uuidString)")
   let script = """
     #!/bin/sh
     case "$1" in
-      list) exit \(listExitStatus) ;;
+      list) echo '\(listedAppPath)'; exit \(listExitStatus) ;;
       update) exit \(updateExitStatus) ;;
       upgrade) exit \(upgradeExitStatus) ;;
     esac
@@ -46,6 +51,23 @@ private func makeFakeBrew(listExitStatus: Int32, updateExitStatus: Int32 = 0, up
     let appUpdater = await preparedUpdater(brewURLs: [brewWithoutCask, brewWithCask])
     #expect(appUpdater.state == .ready)
     #expect(appUpdater.brewPath == brewWithCask.path)
+  }
+
+  // brew would upgrade the copy in /Applications, so this copy offers Download instead of an Update that changes nothing.
+  @Test func aCopyOutsideTheCaskPathIsUnavailable() async throws {
+    let brewWithOtherCopy = try makeFakeBrew(listExitStatus: 0, listedAppPath: "/nonexistent/Applications/Tower.app")
+    defer { try? FileManager.default.removeItem(at: brewWithOtherCopy) }
+    let appUpdater = await preparedUpdater(brewURLs: [brewWithOtherCopy])
+    #expect(appUpdater.state == .unavailable)
+    #expect(appUpdater.brewPath == nil)
+  }
+
+  @Test func upgradeCommandNamesTheBrewThatOwnsTheCask() async throws {
+    let brewWithCask = try makeFakeBrew(listExitStatus: 0)
+    defer { try? FileManager.default.removeItem(at: brewWithCask) }
+    let appUpdater = await preparedUpdater(brewURLs: [brewWithCask])
+    #expect(appUpdater.upgradeCommand == "\(brewWithCask.path) upgrade --cask \(BrewUpgrade.caskFullName)")
+    #expect(await preparedUpdater(brewURLs: []).upgradeCommand == ReleaseCheck.upgradeCommand)
   }
 
   @Test func noBrewOwnsTheCaskMeansUnavailable() async throws {
