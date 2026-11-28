@@ -374,6 +374,23 @@ struct CircleCIClientTests {
     #expect(pipelines.map(\.workflowStateIsUnknown) == [false])
   }
 
+  // Without a hold on the pages read, the failed page could hold it, so the state stays unknown, as for one failed page.
+  @Test func laterPageFailureWithoutHoldForPullRequestPipelineIsUnknown() async throws {
+    let page = try pageData([
+      ["id": "with-pr", "vcs": vcs(branch: "feature/x", reviewUrl: "https://github.com/acme/app-web/pull/7")]
+    ])
+    let firstPage = try JSONSerialization.data(withJSONObject: [
+      "items": [["id": "build-2", "name": "build", "status": "running", "created_at": "2027-01-15T09:00:00.000Z"]],
+      "next_page_token": "page-2",
+    ])
+    let transport = StubTransport { request in
+      if request.url!.path().hasSuffix("/pipeline/mine") { return (page, 200) }
+      return request.url!.query()?.contains("page-token=page-2") == true ? (Data(), 500) : (firstPage, 200)
+    }
+    let pipelines = try await CircleCIClient(settings: settings, transport: transport).fetch(now: now)
+    #expect(pipelines.map(\.workflowStateIsUnknown) == [true])
+  }
+
   @Test func readsWorkflowsOnlyForNewestPipelinePerKey() async throws {
     let page = try pageData([
       ["id": "newer", "number": 2, "created_at": "2027-01-15T11:00:00.000Z", "vcs": vcs(branch: "main")],
