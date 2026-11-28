@@ -78,7 +78,8 @@ public struct CircleCIClient: Sendable {
     }
     let workflows: [WorkflowList.Workflow]
     do {
-      workflows = try await allWorkflows(pipelineId: pipeline.id, token: token)
+      workflows = try await allWorkflows(
+        pipelineId: pipeline.id, token: token, keepsReadPagesOnUnexpectedFailure: pipeline.hasPullRequest)
     } catch .unexpected where pipeline.hasPullRequest {
       // The panel never shows this pipeline, so an unexpected answer (bad status or body) keeps the placeholder state
       // and fails nothing else. Authentication and network failures still fail the source.
@@ -100,7 +101,9 @@ public struct CircleCIClient: Sendable {
     return pipeline
   }
 
-  private func allWorkflows(pipelineId: String, token: String) async throws(SourceFailure) -> [WorkflowList.Workflow] {
+  private func allWorkflows(
+    pipelineId: String, token: String, keepsReadPagesOnUnexpectedFailure: Bool
+  ) async throws(SourceFailure) -> [WorkflowList.Workflow] {
     guard let workflowURL = Self.apiURL("pipeline/\(pipelineId)/workflow") else {
       throw .unexpected("CircleCI response did not decode")
     }
@@ -108,7 +111,13 @@ public struct CircleCIClient: Sendable {
     var pageToken: String?
     for _ in 0..<Self.maxWorkflowPages {
       let pageURL = pageToken.map { workflowURL.appending(queryItems: [URLQueryItem(name: "page-token", value: $0)]) }
-      let page: WorkflowList = try await get(pageURL ?? workflowURL, token: token)
+      let page: WorkflowList
+      do {
+        page = try await get(pageURL ?? workflowURL, token: token)
+      } catch .unexpected where keepsReadPagesOnUnexpectedFailure && pageToken != nil {
+        // A PR pipeline counts only for "CI needs approval", and the pages already read can show the hold.
+        break
+      }
       workflows += page.items
       guard let nextPageToken = page.nextPageToken else { break }
       pageToken = nextPageToken
