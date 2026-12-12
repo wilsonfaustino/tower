@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg height="600" width="800" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+    <g id="Notes" font-family="LucidaGrande, 'Lucida Grande', sans-serif" font-size="13" font-weight="500">
+        <rect fill="white" height="600.0" width="800.0" x="0.0" y="0.0" />
+        <g font-size="13" font-weight="500">
+            <text x="18.0" y="176.0">Small</text>
+            <text x="18.0" y="376.0">Medium</text>
+            <text x="18.0" y="576.0">Large</text>
+        </g>
+        <g font-size="9" font-weight="300">
+            <text x="250.0" y="30.0">Ultralight</text>
+            <text x="450.0" y="30.0">Regular</text>
+            <text x="650.0" y="30.0">Black</text>
+            <text id="template-version" fill="#505050" text-anchor="end" x="785.0" y="575.0">Template v.3.0</text>
+            <a href="https://github.com/swhitty/SwiftDraw">
+                <text fill="#505050" text-anchor="end" x="785.0" y="590.0">https://github.com/swhitty/SwiftDraw</text>
+            </a>
+        </g>
+    </g>
+    <g id="Guides" stroke="rgb(39, 170, 225)" stroke-width="0.5">
+        <path id="Capline-S" d="M18,76 l800,0" />
+        <path id="H-reference" d="M85,145.755 L87.685,145.755 L113.369,79.287 L114.052,79.287 L114.052,76 L112.148,76 L85,145.755 Z M95.693,121.536 L130.996,121.536 L130.263,119.313 L96.474,119.313 L95.693,121.536 Z M139.15,145.755 L141.787,145.755 L114.638,76 L113.466,76 L113.466,79.287 L139.15,145.755 Z" stroke="none" transform="translate(0,200)" />
+        <path id="Baseline-S" d="M18,146 l800,0" />
+        <path id="left-margin-Ultralight-M" d="M212.200,256 l0,110" />
+        <path id="right-margin-Ultralight-M" d="M317.800,256 l0,110" />
+        <path id="left-margin-Regular-M" d="M412.200,256 l0,110" />
+        <path id="right-margin-Regular-M" d="M517.800,256 l0,110" />
+        <path id="left-margin-Black-M" d="M612.200,256 l0,110" />
+        <path id="right-margin-Black-M" d="M717.800,256 l0,110" />
+        <path id="Capline-M" d="M18,276 l800,0" />
+        <path id="Baseline-M" d="M18,346 l800,0" />
+        <path id="Capline-L" d="M18,476 l800,0" />
+        <path id="Baseline-L" d="M18,546 l800,0" />
+    </g>
+    <g id="Symbols">
+        <g id="Ultralight-M" transform="translate(0,200)">
+            <path d="M311.530,85.295 L252.262,144.563 C251.219,145.609 249.803,146.197 248.326,146.197 C246.849,146.197 245.433,145.609 244.390,144.563 L218.460,118.633 C216.287,116.460 216.287,112.936 218.460,110.762 C220.635,108.588 224.158,108.588 226.332,110.762 L248.331,132.761 L303.668,77.432 C305.842,75.259 309.365,75.259 311.540,77.432 C313.713,79.607 313.713,83.131 311.540,85.304 Z" />
+        </g>
+        <g id="Regular-M" transform="translate(0,200)">
+            <path d="M511.530,85.295 L452.262,144.563 C451.219,145.609 449.803,146.197 448.326,146.197 C446.849,146.197 445.433,145.609 444.390,144.563 L418.460,118.633 C416.287,116.460 416.287,112.936 418.460,110.762 C420.635,108.588 424.158,108.588 426.332,110.762 L448.331,132.761 L503.668,77.432 C505.842,75.259 509.365,75.259 511.540,77.432 C513.713,79.607 513.713,83.131 511.540,85.304 Z" />
+        </g>
+        <g id="Black-M" transform="translate(0,200)">
+            <path d="M711.530,85.295 L652.262,144.563 C651.219,145.609 649.803,146.197 648.326,146.197 C646.849,146.197 645.433,145.609 644.390,144.563 L618.460,118.633 C616.287,116.460 616.287,112.936 618.460,110.762 C620.635,108.588 624.158,108.588 626.332,110.762 L648.331,132.761 L703.668,77.432 C705.842,75.259 709.365,75.259 711.540,77.432 C713.713,79.607 713.713,83.131 711.540,85.304 Z" />
+        </g>
+    </g>
+</svg>

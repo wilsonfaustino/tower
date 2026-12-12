@@ -33,6 +33,8 @@ public struct DemoScenario: Sendable {
   public let changedPipelines: [Pipeline]?
   // A fake newer release. Only update has it, so the panel and Settings show the update notice without a network call.
   public let availableVersion: String?
+  // What the Activity screen shows. It covers the 60 days that the 30-day comparison reads.
+  public let activity: ActivitySnapshot
 
   public init(name: Name, now: Date) {
     self.name = name
@@ -79,6 +81,17 @@ public struct DemoScenario: Sendable {
       changedPipelines = nil
     }
     availableVersion = name == .update ? "1.0.0" : nil
+    switch name {
+    case .typical, .longList, .notify, .update:
+      activity = ActivitySnapshot(events: factory.activityEvents)
+    case .clearSkies:
+      activity = ActivitySnapshot(events: [])
+    case .authFailure:
+      activity = ActivitySnapshot(
+        events: factory.activityEvents.filter { $0.metric == .ticketsDone }, failures: [.github: .authentication])
+    case .offline:
+      activity = ActivitySnapshot(events: [], failures: [.github: .network, .jira: .network])
+    }
   }
 
   // The value after -demo. nil without -demo, and empty when -demo is the last argument.
@@ -223,6 +236,64 @@ private struct DemoFactory {
       if pipeline.number == 1204 { changedPipeline.state = .onHold }
       return changedPipeline
     }
+  }
+
+  // Counts per day for the last 14 days, today first, then a weekly pattern. Rows are merged, opened, reviewed and done.
+  // Merged PRs 0, 1, 4 and 6 carry the key of done tickets 0 to 3 in their branch, so Recap joins them.
+  var activityEvents: [ActivityEvent] {
+    let recentCounts = [
+      [1, 3, 1, 2, 1, 0, 0, 1, 0, 2, 1, 2, 0, 0],
+      [3, 1, 2, 1, 3, 0, 0, 1, 2, 1, 2, 1, 0, 0],
+      [3, 2, 4, 2, 3, 0, 0, 3, 2, 1, 3, 2, 0, 0],
+      [1, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0],
+    ]
+    let titles = [
+      ["Add CSV export to the audit log", "Retry webhooks after rate limits", "Cache project settings locally", "Fix timezone in weekly reports", "Add search to the team picker", "Skip unchanged builds", "Show failed invoice details", "Simplify the sign-in flow"],
+      ["Fix flaky date parser in sync job", "Release workflow and Homebrew cask", "Cache avatars on disk", "Rename the billing webhook fields", "Add keyboard navigation to the queue", "Keep filters across refreshes", "Validate webhook signatures", "Show billing history"],
+      ["Add keychain migration for Jira token", "Move settings into a sheet", "Split the sync worker", "Add retries to the HTTP client", "Log slow GraphQL queries", "Remove the legacy importer", "Show stale data age in the header", "Paginate Jira search"],
+      ["Export audit events as CSV", "Retry rate-limited webhooks", "Make team names searchable", "Show invoice errors in billing"],
+    ]
+    let verbs = ["Improve", "Test", "Refactor", "Document", "Simplify", "Update", "Optimize", "Fix"]
+    let areas = ["email previews", "account settings", "billing filters", "search pagination", "offline sync", "the import queue", "session expiry", "CSV parsing", "team invitations", "API retries"]
+    let repositories = ["web", "api", "desktop", "reports", "infra", "billing"]
+    let firstNumbers = [311, 412, 268, 148]
+    let hours = [16, 13, 10, 9]
+    let linkedMergeIndexes = [0, 1, 4, 6]
+    let calendar = Calendar.current
+    let today = calendar.startOfDay(for: now)
+    var events: [ActivityEvent] = []
+    for (row, metric) in ActivityMetric.allCases.enumerated() {
+      var index = 0
+      for dayOffset in 0..<60 {
+        let weeklyCount = dayOffset % 7 > 4 ? 0 : [1, 2, 3, 0, 2, 1, 1, 2, 0, 1][(dayOffset * 3 + row) % 10]
+        let count = dayOffset < 14 ? recentCounts[row][dayOffset] : (metric == .ticketsDone && dayOffset % 2 == 1 ? 0 : weeklyCount)
+        for slot in 0..<count {
+          let number = firstNumbers[row] - index
+          let title = index < titles[row].count ? titles[row][index] : "\(verbs[(index * 5 + row) % verbs.count]) \(areas[(index + row * 3) % areas.count])"
+          // Today's events sit before now, so none is in the future.
+          let date =
+            dayOffset == 0
+            ? now.addingTimeInterval(-Double(slot + 1) * 40 * 60)
+            : calendar.date(byAdding: DateComponents(day: -dayOffset, hour: hours[slot % hours.count]), to: today)!
+          if metric == .ticketsDone {
+            events.append(
+              ActivityEvent(
+                metric: metric, title: title, reference: "DEMO-\(number)",
+                url: URL(string: "https://demo.atlassian.net/browse/DEMO-\(number)")!, date: date))
+          } else {
+            let repository = repositories[index % repositories.count]
+            let linkedTicket = linkedMergeIndexes.firstIndex(of: index).map { firstNumbers[3] - $0 }
+            events.append(
+              ActivityEvent(
+                metric: metric, title: title, reference: "\(repository) #\(number)",
+                url: URL(string: "https://github.com/demo-org/\(repository)/pull/\(number)")!, date: date,
+                headBranch: metric == .merged ? linkedTicket.map { "demo-\($0)-work" } ?? "feature-\(number)" : nil))
+          }
+          index += 1
+        }
+      }
+    }
+    return events
   }
 
   func pipeline(_ project: String, _ number: Int, ref: String, state: PipelineState, hoursAgo: Double) -> Pipeline {

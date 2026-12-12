@@ -81,6 +81,12 @@ enum Theme {
       light: .black.withAlphaComponent(0.10), dark: .white.withAlphaComponent(0.10),
       highContrastLight: .black.withAlphaComponent(0.45), highContrastDark: .white.withAlphaComponent(0.50)))
 
+  // The preceding period's bars on the Activity chart, quieter than the accent of the current period.
+  static let previousBar = Color(
+    nsColor: dynamicColor(
+      light: .black.withAlphaComponent(0.22), dark: .white.withAlphaComponent(0.30),
+      highContrastLight: .black.withAlphaComponent(0.50), highContrastDark: .white.withAlphaComponent(0.60)))
+
   // The Buy me a coffee orange from Copilot Runway.
   static let donationAccent = Color(nsColor: dynamicColor(light: hex(0xC45A00), dark: hex(0xFF9F0A)))
   static let donationAccentText = Color(nsColor: dynamicColor(light: .white, dark: hex(0x1E1E1E)))

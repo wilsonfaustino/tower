@@ -78,9 +78,9 @@ public struct GitHubClient: Sendable {
   // Caps the authored search at 200 pull requests, so a response that always sends a cursor cannot loop.
   private static let maxAuthoredPages = 10
 
-  private let tokenProvider: GitHubTokenProvider
+  let tokenProvider: GitHubTokenProvider
   private let transport: HTTPTransport
-  private let ownerQualifiers: String
+  let ownerQualifiers: String
   private let reviewRequestScope: ReviewRequestScope
 
   public init(
@@ -220,7 +220,7 @@ public struct GitHubClient: Sendable {
     return nodes
   }
 
-  private func sendGraphQL<Response: Decodable>(
+  func sendGraphQL<Response: Decodable>(
     token: String, query: String, variables: [String: Any], retriesBadGateway: Bool = true
   ) async throws(SourceFailure) -> Response {
     var request = URLRequest(url: Self.endpoint)
@@ -242,7 +242,7 @@ public struct GitHubClient: Sendable {
     }
   }
 
-  private static let timestampFormatter: DateFormatter = {
+  static let timestampFormatter: DateFormatter = {
     let formatter = DateFormatter()
     formatter.locale = Locale(identifier: "en_US_POSIX")
     formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ssxxx"

@@ -14,6 +14,12 @@ enum PanelSymbol: String, CaseIterable {
   case updateFailed = "ph-warning"
   case tokenMissing = "ph-key"
   case trash = "ph-trash"
+  case activity = "ph-chart-bar"
+  case back = "ph-caret-left"
+  case recap = "ph-clipboard-text"
+  case calendar = "ph-calendar-blank"
+  case copy = "ph-copy"
+  case copied = "ph-check"
 }
 
 // Symbols for the status item context menu, from the same asset catalog.
