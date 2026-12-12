@@ -124,6 +124,8 @@ struct UndoableDismissal: Equatable {
   }
   let undoDuration: Duration
   private var undoExpiryTask: Task<Void, Never>?
+  // Shares the sources and settings with the queue, but loads only when the Activity screen opens.
+  let activity: ActivityStore
 
   private let tokenProvider: any GitHubTokenProvider
   private let transport: any HTTPTransport
@@ -171,6 +173,14 @@ struct UndoableDismissal: Equatable {
     self.loadEnabledNotificationKinds = loadEnabledNotificationKinds
     self.defaults = defaults
     self.undoDuration = undoDuration
+    #if DEBUG
+      let demoActivity = DemoLaunch.scenario?.activity
+    #else
+      let demoActivity: ActivitySnapshot? = nil
+    #endif
+    activity = ActivityStore(
+      tokenProvider: tokenProvider, transport: transport, loadJiraSettings: loadJiraSettings,
+      loadGitHubOrganizations: loadGitHubOrganizations, demoSnapshot: demoActivity)
     dismissedPipelines = DismissalKeys.load(DismissalKeys.dismissedPipelines, defaults: defaults)
     dismissedPullRequests = DismissalKeys.load(DismissalKeys.dismissedPullRequests, defaults: defaults)
     teamAuthorLogins = GitHubSettingsKeys.loadTeamAuthorLogins(defaults: defaults)

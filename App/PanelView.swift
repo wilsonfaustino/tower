@@ -33,9 +33,34 @@ struct PanelView: View {
   @State private var scrollMonitor: Any?
   @State private var swipeDelta = CGSize.zero
   @State private var hasSwipeActed = false
+  // The queue keeps its tab, selection and filter while Activity shows, and the period and metric last for the open.
+  @State private var mode = PanelMode.queue
+  @State private var activityPeriod = ActivityPeriod.sevenDays
+  @State private var activityMetric = ActivityMetric.merged
   @Environment(\.layoutDirection) private var layoutDirection
 
+  // The queue key handlers sit on the queue view, so they do nothing while Activity or Recap shows.
   var body: some View {
+    Group {
+      switch mode {
+      case .queue:
+        queueBody
+      case .activity, .recap:
+        ActivityView(
+          store: store.activity, mode: $mode, period: $activityPeriod, metric: $activityMetric,
+          open: { url in
+            NSWorkspace.shared.open(url)
+            close()
+          })
+      }
+    }
+    // The panel may open without activating the app, so the activation refresh can miss the Reconnect return.
+    .onAppear {
+      if store.hasAuthenticationFailure { Task { await store.refresh() } }
+    }
+  }
+
+  private var queueBody: some View {
     VStack(spacing: 0) {
       header
       if let availableVersion = updateChecker.availableVersion {
@@ -121,8 +146,6 @@ struct PanelView: View {
     .onAppear {
       isListFocused = true
       selectFirstRowIfOpenedByShortcut()
-      // The panel may open without activating the app, so the activation refresh can miss the Reconnect return.
-      if store.hasAuthenticationFailure { Task { await store.refresh() } }
       scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
         let (phase, delta, isDirectionInverted) = (
           event.phase, CGSize(width: event.scrollingDeltaX, height: event.scrollingDeltaY),
@@ -206,6 +229,11 @@ struct PanelView: View {
         }
       }
       Spacer()
+      Button { mode = .activity } label: {
+        Label("Activity", image: PanelSymbol.activity.rawValue)
+      }
+      .buttonStyle(.borderless)
+      .help("Show your activity")
       Button {
         Task { await store.refresh() }
       } label: {

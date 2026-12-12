@@ -29,6 +29,48 @@ public struct JiraClient: Sendable {
 
   public func fetch() async throws(SourceFailure) -> [JiraTicket] {
     guard let settings else { throw .notConfigured }
+    let (issues, _) = try await search(settings: settings, jql: Self.jql, fields: ["summary", "status", "updated", "issuetype"])
+    return issues.map { issue in
+      JiraTicket(
+        key: issue.key, summary: issue.fields.summary, statusName: issue.fields.status.name,
+        updatedAt: issue.fields.updated, url: settings.siteURL.appending(path: "browse/\(issue.key)"),
+        issueTypeName: issue.fields.issuetype?.name)
+    }
+  }
+
+  // Tickets assigned to the owner that moved to Done since `start`. Partial is true when the search stopped at its cap
+  // or a ticket that may be in the period has no done date.
+  public func fetchCompleted(since start: Date, now: Date) async throws(SourceFailure) -> (
+    events: [ActivityEvent], isPartial: Bool
+  ) {
+    guard let settings else { throw .notConfigured }
+    // JQL reads an absolute date in the Jira profile time zone, so ask for whole days back and filter here.
+    // A move to Done updates the ticket, so `updated` finds every ticket done since then, and some done earlier.
+    let days = Int((now.timeIntervalSince(start) / 86_400).rounded(.up)) + 1
+    let jql = "assignee = currentUser() AND statusCategory = Done AND updated >= -\(days)d ORDER BY updated DESC"
+    let (issues, isPartial) = try await search(
+      settings: settings, jql: jql,
+      fields: ["summary", "status", "updated", "issuetype", "statuscategorychangedate", "resolutiondate"])
+    var hasUndatedTicket = false
+    let events = issues.compactMap { issue -> ActivityEvent? in
+      // The status category change is when the ticket reached Done. The resolution date is the next best guess.
+      guard let doneAt = issue.fields.statuscategorychangedate ?? issue.fields.resolutiondate else {
+        // `updated` is no done date: a comment today would count an old ticket. It can only bound the done date.
+        if issue.fields.updated >= start { hasUndatedTicket = true }
+        return nil
+      }
+      guard doneAt >= start else { return nil }
+      return ActivityEvent(
+        metric: .ticketsDone, title: issue.fields.summary, reference: issue.key,
+        url: settings.siteURL.appending(path: "browse/\(issue.key)"), date: doneAt)
+    }
+    return (events, isPartial || hasUndatedTicket)
+  }
+
+  // Partial is true when the last page still had a next page token.
+  private func search(
+    settings: JiraSettings, jql: String, fields: [String]
+  ) async throws(SourceFailure) -> ([SearchResponse.Issue], Bool) {
     var request = URLRequest(url: settings.siteURL.appending(path: "rest/api/3/search/jql"))
     request.httpMethod = "POST"
     let credentials = Data("\(settings.email):\(settings.apiToken)".utf8).base64EncodedString()
@@ -38,7 +80,7 @@ public struct JiraClient: Sendable {
     var issues: [SearchResponse.Issue] = []
     var nextPageToken: String?
     for _ in 0..<Self.maxPages {
-      var body: [String: Any] = ["jql": Self.jql, "fields": ["summary", "status", "updated", "issuetype"], "maxResults": Self.maxResults]
+      var body: [String: Any] = ["jql": jql, "fields": fields, "maxResults": Self.maxResults]
       body["nextPageToken"] = nextPageToken
       request.httpBody = try? JSONSerialization.data(withJSONObject: body)
 
@@ -51,14 +93,9 @@ public struct JiraClient: Sendable {
       }
       issues += response.issues
       nextPageToken = response.nextPageToken
-      if response.isLast == true || nextPageToken == nil { break }
+      if response.isLast == true || nextPageToken == nil { return (issues, false) }
     }
-    return issues.map { issue in
-      JiraTicket(
-        key: issue.key, summary: issue.fields.summary, statusName: issue.fields.status.name,
-        updatedAt: issue.fields.updated, url: settings.siteURL.appending(path: "browse/\(issue.key)"),
-        issueTypeName: issue.fields.issuetype?.name)
-    }
+    return (issues, true)
   }
 
   // Jira sends "2027-01-12T09:00:00.000+0000": fractional seconds and no colon in the offset.
@@ -83,6 +120,9 @@ private struct SearchResponse: Decodable {
     var updated: Date
     // Optional, so a ticket without a readable type still shows, with the fallback icon.
     var issuetype: IssueType?
+    // Only the completed-ticket search asks for these. Either can be null.
+    var statuscategorychangedate: Date?
+    var resolutiondate: Date?
   }
   struct Status: Decodable { var name: String }
   struct IssueType: Decodable { var name: String? }
