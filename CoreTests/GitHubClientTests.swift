@@ -39,17 +39,23 @@ private actor RequestRendezvous {
   }
 }
 
+// Answers the combined request with 502, so the fetch falls back to the split requests.
 private struct RendezvousTransport: HTTPTransport {
   let body: Data
   let rendezvous = RequestRendezvous()
 
   func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-    await rendezvous.arrive(try variables(in: request)["authoredQuery"] != nil ? "authored" : "summary")
+    let kind = try requestKind(request)
+    if kind == .combined {
+      return (Data(), HTTPURLResponse(url: request.url!, statusCode: 502, httpVersion: nil, headerFields: nil)!)
+    }
+    await rendezvous.arrive(kind == .authored ? "authored" : "summary")
     return (body, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
   }
 }
 
-// Answers the summary with 401 and holds every authored request until it is cancelled.
+// Answers the combined request with 502, the split summary with 401, and holds every authored request until it is
+// cancelled.
 private final class CancellationRecordingTransport: HTTPTransport, @unchecked Sendable {
   private let lock = NSLock()
   private var cancelled = false
@@ -57,7 +63,11 @@ private final class CancellationRecordingTransport: HTTPTransport, @unchecked Se
   var authoredRequestWasCancelled: Bool { lock.withLock { cancelled } }
 
   func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-    let isAuthored = try variables(in: request)["authoredQuery"] != nil
+    let kind = try requestKind(request)
+    if kind == .combined {
+      return (Data(), HTTPURLResponse(url: request.url!, statusCode: 502, httpVersion: nil, headerFields: nil)!)
+    }
+    let isAuthored = kind == .authored
     if isAuthored {
       do {
         try await Task.sleep(for: .seconds(30))
@@ -206,9 +216,54 @@ struct GitHubClientTests {
       ((try? variables(in: request))?["authoredQuery"] as? String) != nil
     }
     #expect(authoredRequests.count == 2)
-    let secondPageBody = try #require(authoredRequests.last?.httpBody)
-    let secondPageVariables = try variables(in: secondPageBody)
+    #expect(transport.requests.count == 2)
+    #expect(requests(of: .combined, in: transport).count == 1)
+    let secondPage = try #require(authoredRequests.last)
+    #expect(try requestKind(secondPage) == .authored)
+    let secondPageVariables = try variables(in: try #require(secondPage.httpBody))
     #expect(secondPageVariables["cursor"] as? String == "cursor-1")
+    #expect(secondPageVariables["pageSize"] as? Int == 20)
+    // A later page asks only for the authored search.
+    let secondPageQuery = try queryText(in: secondPage)
+    #expect(!secondPageQuery.contains("viewer { login }"))
+    #expect(!secondPageQuery.contains("requested:"))
+  }
+
+  @Test func typicalFetchSendsOneRequestWithEverySearch() async throws {
+    let fixtureData = try fixture("github-search.json")
+    let transport = StubTransport { _ in (fixtureData, 200) }
+    let snapshot = try await client(transport: transport).fetch(now: now)
+    #expect(transport.requests.count == 1)
+    let combined = try variables(in: try #require(transport.requests.first))
+    for name in ["requestedQuery", "reviewedQuery", "mergedQuery", "recentlyMergedQuery", "authoredQuery"] {
+      #expect(combined[name] is String)
+    }
+    #expect(combined["pageSize"] as? Int == 20)
+    #expect(combined["cursor"] == nil)
+    #expect(snapshot.authoredPullRequests.count == 2)
+    #expect(snapshot.reviewRequests.count == 3)
+  }
+
+  @Test func everySentQueryDefinesEachFragmentOnce() async throws {
+    let fixtureData = try fixture("github-search.json")
+    let firstBody = try authoredPage(fixtureData, hasNextPage: true, endCursor: "cursor-1")
+    let combinedAttempts = AttemptCounter()
+    // Combined 502, then split summary and two authored pages, so every query kind goes out.
+    let transport = StubTransport { request in
+      if try requestKind(request) == .combined, combinedAttempts.next() == 1 { return (Data(), 502) }
+      return ((try variables(in: request))["cursor"] as? String == "cursor-1" ? fixtureData : firstBody, 200)
+    }
+    _ = try await client(transport: transport).fetch(now: now)
+    let sentQueries = try transport.requests.map(queryText(in:))
+    #expect(Set(sentQueries).count == 3)
+    for sentQuery in sentQueries {
+      for fragmentName in ["PullRequestFields", "AuthoredPullRequestFields"] {
+        #expect(sentQuery.components(separatedBy: "fragment \(fragmentName) on").count <= 2)
+      }
+      for spreadName in fragmentNames(spreadIn: sentQuery) {
+        #expect(sentQuery.components(separatedBy: "fragment \(spreadName) on").count == 2)
+      }
+    }
   }
 
   @Test func authoredSearchStopsAtThePageCap() async throws {
@@ -224,6 +279,10 @@ struct GitHubClientTests {
       ((try? variables(in: request))?["authoredQuery"] as? String) != nil
     }
     #expect(authoredRequests.count == 10)
+    // The combined request is the first of the 10 pages.
+    #expect(transport.requests.count == 10)
+    #expect(requests(of: .combined, in: transport).count == 1)
+    #expect(requests(of: .summary, in: transport).isEmpty)
     // Every page repeats the same 2 pull requests, and a repeat shows once.
     #expect(snapshot.authoredPullRequests.count == 2)
   }
@@ -246,6 +305,73 @@ struct GitHubClientTests {
     }
     _ = try await client(transport: transport).fetch(now: now)
     #expect(secondPageAttempts.count == 2)
+    #expect(transport.requests.count == 3)
+  }
+
+  @Test func secondBadGatewayOnALaterPageFailsWithoutFallback() async throws {
+    let firstBody = try authoredPage(try fixture("github-search.json"), hasNextPage: true, endCursor: "cursor-1")
+    let transport = StubTransport { request in
+      (try variables(in: request))["cursor"] as? String == "cursor-1" ? (Data(), 502) : (firstBody, 200)
+    }
+    await #expect(throws: SourceFailure.unexpected("HTTP 502")) { try await client(transport: transport).fetch(now: now) }
+    #expect(transport.requests.count == 3)
+    #expect(requests(of: .combined, in: transport).count == 1)
+    #expect(requests(of: .summary, in: transport).isEmpty)
+  }
+
+  @Test func combinedBadGatewayFallsBackToSplitRequestsWithoutRetry() async throws {
+    let fixtureData = try fixture("github-search.json")
+    let transport = StubTransport { request in
+      try requestKind(request) == .combined ? (Data(), 502) : (fixtureData, 200)
+    }
+    let snapshot = try await client(transport: transport).fetch(now: now)
+    #expect(transport.requests.count == 3)
+    #expect(requests(of: .combined, in: transport).count == 1)
+    #expect(requests(of: .summary, in: transport).count == 1)
+    let authoredRequests = requests(of: .authored, in: transport)
+    #expect(authoredRequests.count == 1)
+    #expect(try variables(in: try #require(authoredRequests.first))["cursor"] == nil)
+    #expect(snapshot.viewerLogin == "octo-me")
+    #expect(snapshot.authoredPullRequests.count == 2)
+    #expect(snapshot.reviewRequests.count == 3)
+    #expect(snapshot.reviewsSubmittedToday == 4)
+  }
+
+  @Test func fallbackKeepsThePageCap() async throws {
+    let fixtureData = try fixture("github-search.json")
+    let transport = StubTransport { request in
+      if try requestKind(request) == .combined { return (Data(), 502) }
+      let cursor = (try variables(in: request))["cursor"] as? String
+      let pageNumber = (cursor.flatMap { Int($0.dropFirst("cursor-".count)) } ?? 0) + 1
+      return (try authoredPage(fixtureData, hasNextPage: pageNumber < 11, endCursor: "cursor-\(pageNumber)"), 200)
+    }
+    _ = try await client(transport: transport).fetch(now: now)
+    #expect(requests(of: .authored, in: transport).count == 10)
+    #expect(transport.requests.count == 12)
+  }
+
+  @Test func combinedFailuresOtherThanBadGatewayDoNotFallBack() async throws {
+    let undecodableBody = Data("not json".utf8)
+    var authoredNullResponse = try #require(
+      try JSONSerialization.jsonObject(with: fixture("github-search.json")) as? [String: Any])
+    var authoredNullData = try #require(authoredNullResponse["data"] as? [String: Any])
+    authoredNullData["authored"] = NSNull()
+    authoredNullResponse["data"] = authoredNullData
+    authoredNullResponse["errors"] = [["message": "authored search failed"]]
+    let authoredNullBody = try JSONSerialization.data(withJSONObject: authoredNullResponse)
+    let cases: [(respond: @Sendable (URLRequest) throws -> (Data, Int), failure: SourceFailure)] = [
+      ({ _ in (Data(), 401) }, .authentication),
+      ({ _ in (Data(), 403) }, .authentication),
+      ({ _ in throw URLError(.notConnectedToInternet) }, .network),
+      ({ _ in (Data(), 500) }, .unexpected("HTTP 500")),
+      ({ _ in (undecodableBody, 200) }, .unexpected("GitHub response did not decode")),
+      ({ _ in (authoredNullBody, 200) }, .unexpected("GitHub response did not decode")),
+    ]
+    for (respond, failure) in cases {
+      let transport = StubTransport(respond: respond)
+      await #expect(throws: failure) { try await client(transport: transport).fetch(now: now) }
+      #expect(transport.requests.count == 1)
+    }
   }
 
   @Test func authoredPullRequestOnTwoPagesShowsOnce() async throws {
@@ -261,8 +387,8 @@ struct GitHubClientTests {
     #expect(snapshot.authoredPullRequests.first?.number == 2184)
   }
 
-  // A sequential fetch never answers its first request, so it hangs until the time limit.
-  @Test(.timeLimit(.minutes(1))) func summaryRunsNextToTheAuthoredPages() async throws {
+  // After a combined 502, a sequential fallback never answers its first request, so it hangs until the time limit.
+  @Test(.timeLimit(.minutes(1))) func fallbackSummaryRunsNextToTheAuthoredPages() async throws {
     let transport = RendezvousTransport(body: try fixture("github-search.json"))
     let client = GitHubClient(tokenProvider: StubTokenProvider(result: .success("secret-token")), transport: transport)
     let snapshot = try await client.fetch(now: now)
@@ -279,13 +405,19 @@ struct GitHubClientTests {
 
   @Test func summaryAuthenticationFailureWinsOverAuthoredFailure() async {
     let transport = StubTransport { request in
-      (try variables(in: request))["requestedQuery"] != nil ? (Data(), 401) : (Data(), 502)
+      switch try requestKind(request) {
+      case .combined: (Data(), 502)
+      case .summary: (Data(), 401)
+      case .authored: (Data(), 500)
+      }
     }
     await #expect(throws: SourceFailure.authentication) { try await client(transport: transport).fetch(now: now) }
+    #expect(requests(of: .combined, in: transport).count == 1)
+    #expect(requests(of: .summary, in: transport).count == 1)
   }
 
-  // If the fetch waited for the authored search, the 30 s sleep would end uncancelled.
-  @Test(.timeLimit(.minutes(1))) func summaryAuthenticationFailureCancelsTheAuthoredPages() async {
+  // If the fallback waited for the authored search, the 30 s sleep would end uncancelled.
+  @Test(.timeLimit(.minutes(1))) func fallbackSummaryAuthenticationFailureCancelsTheAuthoredPages() async {
     let transport = CancellationRecordingTransport()
     let client = GitHubClient(tokenProvider: StubTokenProvider(result: .success("secret-token")), transport: transport)
     await #expect(throws: SourceFailure.authentication) { try await client.fetch(now: now) }
@@ -295,39 +427,51 @@ struct GitHubClientTests {
   @Test func summaryFailureWinsWhenNeitherFailureIsAuthentication() async {
     let authoredErrorBody = Data(#"{"errors":[{"message":"authored search failed"}]}"#.utf8)
     let transport = StubTransport { request in
-      (try variables(in: request))["requestedQuery"] != nil ? (Data(), 500) : (authoredErrorBody, 200)
+      switch try requestKind(request) {
+      case .combined: (Data(), 502)
+      case .summary: (Data(), 500)
+      case .authored: (authoredErrorBody, 200)
+      }
     }
     await #expect(throws: SourceFailure.unexpected("HTTP 500")) { try await client(transport: transport).fetch(now: now) }
+    #expect(requests(of: .combined, in: transport).count == 1)
   }
 
   @Test func authoredAuthenticationFailureWinsOverSummaryFailure() async {
     let transport = StubTransport { request in
-      (try variables(in: request))["requestedQuery"] != nil ? (Data(), 502) : (Data(), 401)
+      switch try requestKind(request) {
+      case .combined, .summary: (Data(), 502)
+      case .authored: (Data(), 401)
+      }
     }
     await #expect(throws: SourceFailure.authentication) { try await client(transport: transport).fetch(now: now) }
+    #expect(requests(of: .combined, in: transport).count == 1)
   }
 
-  @Test func badGatewayIsRetriedOnce() async throws {
+  @Test func badGatewayOnTheSplitSummaryIsRetriedOnce() async throws {
     let fixtureData = try fixture("github-search.json")
     let summaryAttempts = AttemptCounter()
     let transport = StubTransport { request in
-      guard (try variables(in: request))["requestedQuery"] != nil else { return (fixtureData, 200) }
-      return summaryAttempts.next() == 1 ? (Data(), 502) : (fixtureData, 200)
+      switch try requestKind(request) {
+      case .combined: return (Data(), 502)
+      case .summary: return summaryAttempts.next() == 1 ? (Data(), 502) : (fixtureData, 200)
+      case .authored: return (fixtureData, 200)
+      }
     }
     let snapshot = try await client(transport: transport).fetch(now: now)
     #expect(snapshot.viewerLogin == "octo-me")
     #expect(summaryAttempts.count == 2)
+    #expect(requests(of: .combined, in: transport).count == 1)
+    #expect(transport.requests.count == 4)
   }
 
-  @Test func secondBadGatewayIsUnexpectedFailure() async {
-    let summaryAttempts = AttemptCounter()
+  @Test func secondBadGatewayOnTheSplitSummaryIsUnexpectedFailure() async {
     let transport = StubTransport { request in
-      guard (try variables(in: request))["requestedQuery"] != nil else { return (try fixture("github-search.json"), 200) }
-      _ = summaryAttempts.next()
-      return (Data(), 502)
+      try requestKind(request) == .authored ? (try fixture("github-search.json"), 200) : (Data(), 502)
     }
     await #expect(throws: SourceFailure.unexpected("HTTP 502")) { try await client(transport: transport).fetch(now: now) }
-    #expect(summaryAttempts.count == 2)
+    #expect(requests(of: .combined, in: transport).count == 1)
+    #expect(requests(of: .summary, in: transport).count == 2)
   }
 
   @Test func decodesRecentlyMergedPullRequests() async throws {
@@ -443,6 +587,7 @@ struct GitHubClientTests {
     await #expect(throws: SourceFailure.unexpected("Field 'x' doesn't exist")) {
       try await client(transport: transport).fetch(now: now)
     }
+    #expect(transport.requests.count == 1)
   }
 
   @Test func graphQLErrorsWithDataKeepTheSnapshot() async throws {
@@ -555,6 +700,27 @@ private func fieldsRequested(bySearch alias: String, in query: String) throws ->
 
 private func fragmentNames(spreadIn text: String) -> [String] {
   text.matches(of: /\.\.\.([A-Za-z]+)/).map { String($0.output.1) }
+}
+
+private enum GitHubRequestKind { case combined, summary, authored }
+
+private func requestKind(_ request: URLRequest) throws -> GitHubRequestKind {
+  let requestVariables = try variables(in: request)
+  switch (requestVariables["requestedQuery"] != nil, requestVariables["authoredQuery"] != nil) {
+  case (true, true): return .combined
+  case (true, false): return .summary
+  default: return .authored
+  }
+}
+
+private func queryText(in request: URLRequest) throws -> String {
+  let body = try #require(request.httpBody)
+  let payload = try #require(try JSONSerialization.jsonObject(with: body) as? [String: Any])
+  return try #require(payload["query"] as? String)
+}
+
+private func requests(of kind: GitHubRequestKind, in transport: StubTransport) -> [URLRequest] {
+  transport.requests.filter { (try? requestKind($0)) == kind }
 }
 
 private func variables(in request: URLRequest) throws -> [String: Any] {

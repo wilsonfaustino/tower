@@ -73,7 +73,7 @@ public struct GitHubClient: Sendable {
   private static let endpoint = URL(string: "https://api.github.com/graphql")!
   private static let failedCheckRunStates: Set<String> = ["FAILURE", "TIMED_OUT", "STARTUP_FAILURE"]
   private static let failedStatusContextStates: Set<String> = ["FAILURE", "ERROR"]
-  // A search page this small keeps every request below the GitHub edge timeout, which answers a heavier one with a 502.
+  // A search page this small keeps each authored page below the GitHub edge timeout, which answers a heavier one with a 502.
   private static let authoredPageSize = 20
   // Caps the authored search at 200 pull requests, so a response that always sends a cursor cannot loop.
   private static let maxAuthoredPages = 10
@@ -110,6 +110,29 @@ public struct GitHubClient: Sendable {
       "recentlyMergedQuery": "is:pr author:@me is:merged merged:>=\(recentlyMergedSince) sort:updated-desc\(ownerQualifiers)",
     ]
     let authoredSearchText = "is:pr is:open author:@me archived:false\(ownerQualifiers)"
+    var combinedVariables: [String: Any] = summaryVariables
+    combinedVariables["authoredQuery"] = authoredSearchText
+    combinedVariables["pageSize"] = Self.authoredPageSize
+    let combined: CombinedResponse
+    do {
+      combined = try await sendGraphQL(
+        token: token, query: combinedQuery, variables: combinedVariables, retriesBadGateway: false)
+    } catch .unexpected("HTTP 502") {
+      // A 502 can mean the combined query is too heavy for the GitHub edge, so send the two halves apart.
+      let (summary, authored) = try await fetchSplit(
+        token: token, summaryVariables: summaryVariables, authoredSearchText: authoredSearchText)
+      return Self.snapshot(summary: summary, authored: authored)
+    }
+    guard let summary = combined.summary.data else {
+      throw .unexpected(combined.summary.errors?.first?.message ?? "GitHub response has no data")
+    }
+    let authored = try await fetchAuthoredPullRequests(token: token, query: authoredSearchText, firstPage: combined.authored)
+    return Self.snapshot(summary: summary, authored: authored)
+  }
+
+  private func fetchSplit(
+    token: String, summaryVariables: [String: String], authoredSearchText: String
+  ) async throws(SourceFailure) -> (SummaryResponse.Payload, [PullRequestNode?]) {
     // async let erases the typed error, so both requests come back as a Result.
     async let summaryResult: Result<SummaryResponse.Payload, SourceFailure> = {
       do throws(SourceFailure) {
@@ -137,7 +160,10 @@ public struct GitHubClient: Sendable {
       if case .failure(.authentication) = await authoredResult { throw .authentication }
       throw summaryFailure
     }
-    let authored = try await authoredResult.get()
+    return (summary, try await authoredResult.get())
+  }
+
+  private static func snapshot(summary: SummaryResponse.Payload, authored: [PullRequestNode?]) -> GitHubSnapshot {
     // A search cursor does not lock the result set, so a PR can show on two pages.
     var seenURLs: Set<URL> = []
     return GitHubSnapshot(
@@ -158,14 +184,24 @@ public struct GitHubClient: Sendable {
     return payload
   }
 
-  private func fetchAuthoredPullRequests(token: String, query: String) async throws(SourceFailure) -> [PullRequestNode?] {
+  // The first page can come from the combined request; it still counts toward the page cap.
+  private func fetchAuthoredPullRequests(
+    token: String, query: String, firstPage: AuthoredResponse? = nil
+  ) async throws(SourceFailure) -> [PullRequestNode?] {
     var nodes: [PullRequestNode?] = []
     var cursor: String?
     var usedCursors: Set<String> = []
+    var receivedFirstPage = firstPage
     for _ in 0..<Self.maxAuthoredPages {
-      var variables: [String: Any] = ["authoredQuery": query, "pageSize": Self.authoredPageSize]
-      if let cursor { variables["cursor"] = cursor }
-      let response: AuthoredResponse = try await sendGraphQL(token: token, query: authoredQuery, variables: variables)
+      let response: AuthoredResponse
+      if let receivedFirstPage {
+        response = receivedFirstPage
+      } else {
+        var variables: [String: Any] = ["authoredQuery": query, "pageSize": Self.authoredPageSize]
+        if let cursor { variables["cursor"] = cursor }
+        response = try await sendGraphQL(token: token, query: authoredQuery, variables: variables)
+      }
+      receivedFirstPage = nil
       // GraphQL can return data and errors together; one failed field should not hide the PRs that did load.
       guard let page = response.data?.authored else {
         throw .unexpected(response.errors?.first?.message ?? "GitHub response has no data")
@@ -185,7 +221,7 @@ public struct GitHubClient: Sendable {
   }
 
   private func sendGraphQL<Response: Decodable>(
-    token: String, query: String, variables: [String: Any]
+    token: String, query: String, variables: [String: Any], retriesBadGateway: Bool = true
   ) async throws(SourceFailure) -> Response {
     var request = URLRequest(url: Self.endpoint)
     request.httpMethod = "POST"
@@ -195,7 +231,7 @@ public struct GitHubClient: Sendable {
     let data: Data
     do {
       data = try await sendMapped(request, transport: transport)
-    } catch .unexpected("HTTP 502") {
+    } catch .unexpected("HTTP 502") where retriesBadGateway {
       // The GitHub edge answers 502 now and then even to a light request, and a second try usually gets through.
       data = try await sendMapped(request, transport: transport)
     }
@@ -229,8 +265,10 @@ private let reviewThreadPageSize = 50
 // The search reads one page of 100, newest first, so a busy month drops only the oldest merges.
 private let recentlyMergedDays = 30
 
-private let summaryQuery = """
-  query($requestedQuery: String!, $reviewedQuery: String!, $mergedQuery: String!, $recentlyMergedQuery: String!) {
+private let summaryVariableDefinitions =
+  "$requestedQuery: String!, $reviewedQuery: String!, $mergedQuery: String!, $recentlyMergedQuery: String!"
+
+private let summarySearches = """
     viewer { login }
     requested: search(type: ISSUE, query: $requestedQuery, first: 50) { nodes { ...PullRequestFields } }
     reviewed: search(type: ISSUE, query: $reviewedQuery, first: 1) { issueCount }
@@ -238,13 +276,34 @@ private let summaryQuery = """
     recentlyMerged: search(type: ISSUE, query: $recentlyMergedQuery, first: 100) {
       nodes { ... on PullRequest { title headRefName } }
     }
+  """
+
+private let authoredVariableDefinitions = "$authoredQuery: String!, $pageSize: Int!, $cursor: String"
+
+private let authoredSearch = """
+    authored: search(type: ISSUE, query: $authoredQuery, first: $pageSize, after: $cursor) { pageInfo { hasNextPage endCursor } nodes { ...AuthoredPullRequestFields } }
+  """
+
+private let summaryQuery = """
+  query(\(summaryVariableDefinitions)) {
+  \(summarySearches)
   }
   \(pullRequestFieldsFragment)
   """
 
 private let authoredQuery = """
-  query($authoredQuery: String!, $pageSize: Int!, $cursor: String) {
-    authored: search(type: ISSUE, query: $authoredQuery, first: $pageSize, after: $cursor) { pageInfo { hasNextPage endCursor } nodes { ...AuthoredPullRequestFields } }
+  query(\(authoredVariableDefinitions)) {
+  \(authoredSearch)
+  }
+  \(pullRequestFieldsFragment)
+  \(authoredPullRequestFieldsFragment)
+  """
+
+// The summary and the first authored page in one request. It sends no cursor.
+private let combinedQuery = """
+  query(\(summaryVariableDefinitions), \(authoredVariableDefinitions)) {
+  \(summarySearches)
+  \(authoredSearch)
   }
   \(pullRequestFieldsFragment)
   \(authoredPullRequestFieldsFragment)
@@ -294,6 +353,17 @@ private struct AuthoredResponse: Decodable {
 
   var data: Payload?
   var errors: [ErrorMessage]?
+}
+
+// The combined response holds both payloads in one data object.
+private struct CombinedResponse: Decodable {
+  var summary: SummaryResponse
+  var authored: AuthoredResponse
+
+  init(from decoder: Decoder) throws {
+    summary = try SummaryResponse(from: decoder)
+    authored = try AuthoredResponse(from: decoder)
+  }
 }
 
 private struct ErrorMessage: Decodable { var message: String }
