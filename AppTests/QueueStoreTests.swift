@@ -158,6 +158,95 @@ private func routingTransport(github: Int = 200, jira: Int = 200, circleci: Int 
   }
 }
 
+// Answers GitHub with the given responder and every other source with an empty success.
+private func githubTransport(_ respond: @escaping @Sendable (URLRequest) throws -> (Data, Int)) throws -> StubTransport {
+  let jiraData = try fixture("jira-search.json")
+  return StubTransport { request in
+    switch request.url?.host() {
+    case "api.github.com": try respond(request)
+    case "acme.atlassian.net": (jiraData, 200)
+    default: (Data(#"{"items":[]}"#.utf8), 200)
+    }
+  }
+}
+
+private func githubVariables(in request: URLRequest) throws -> [String: Any] {
+  let payload = try JSONSerialization.jsonObject(with: try #require(request.httpBody)) as? [String: Any]
+  return try #require(payload?["variables"] as? [String: Any])
+}
+
+private func isCombinedGitHubRequest(_ request: URLRequest) throws -> Bool {
+  let variables = try githubVariables(in: request)
+  return variables["requestedQuery"] != nil && variables["authoredQuery"] != nil
+}
+
+// The fixture as a first authored page that points to a second one.
+private func githubFirstPage() throws -> Data {
+  var response = try #require(try JSONSerialization.jsonObject(with: fixture("github-search.json")) as? [String: Any])
+  var data = try #require(response["data"] as? [String: Any])
+  var authored = try #require(data["authored"] as? [String: Any])
+  authored["pageInfo"] = ["hasNextPage": true, "endCursor": "cursor-1"]
+  data["authored"] = authored
+  response["data"] = data
+  return try JSONSerialization.data(withJSONObject: response)
+}
+
+@MainActor struct QueueStoreGitHubRequestCountTests {
+  private func githubRequests(in transport: StubTransport) -> [URLRequest] {
+    transport.requests.filter { $0.url?.host() == "api.github.com" }
+  }
+
+  @Test func typicalRefreshSendsOneGitHubRequest() async throws {
+    let transport = try routingTransport()
+    let store = makeStore(transport: transport)
+    await store.refresh()
+    #expect(store.githubStatus == .ok)
+    let requests = githubRequests(in: transport)
+    #expect(requests.count == 1)
+    #expect(try isCombinedGitHubRequest(try #require(requests.first)))
+  }
+
+  @Test func pagedRefreshSendsOneRequestForEachLaterPage() async throws {
+    let firstPage = try githubFirstPage()
+    let lastPage = try fixture("github-search.json")
+    let transport = try githubTransport { request in
+      ((try githubVariables(in: request))["cursor"] as? String == "cursor-1" ? lastPage : firstPage, 200)
+    }
+    let store = makeStore(transport: transport)
+    await store.refresh()
+    #expect(store.githubStatus == .ok)
+    let requests = githubRequests(in: transport)
+    #expect(requests.count == 2)
+    #expect(try isCombinedGitHubRequest(requests[0]))
+    #expect(try githubVariables(in: requests[1])["requestedQuery"] == nil)
+  }
+
+  @Test func combinedBadGatewayFallsBackToTheSplitRequests() async throws {
+    let fixtureData = try fixture("github-search.json")
+    let transport = try githubTransport { request in
+      try isCombinedGitHubRequest(request) ? (Data(), 502) : (fixtureData, 200)
+    }
+    let store = makeStore(transport: transport)
+    await store.refresh()
+    #expect(store.githubStatus == .ok)
+    #expect(store.githubSnapshot?.viewerLogin == "octo-me")
+    #expect(githubRequests(in: transport).count == 3)
+  }
+
+  @Test func laterPageFailureFailsTheRefreshWithoutFallback() async throws {
+    let firstPage = try githubFirstPage()
+    let transport = try githubTransport { request in
+      (try githubVariables(in: request))["cursor"] as? String == "cursor-1" ? (Data(), 502) : (firstPage, 200)
+    }
+    let store = makeStore(transport: transport)
+    await store.refresh()
+    #expect(store.githubStatus == .failed(.unexpected("HTTP 502")))
+    #expect(store.githubSnapshot == nil)
+    // The combined request, then the second page and its one retry.
+    #expect(githubRequests(in: transport).count == 3)
+  }
+}
+
 private let failedPipeline = Pipeline(
   id: "pipeline-6000", projectSlug: "gh/acme/app-web", number: 6000, ref: "main", refIsTag: false,
   triggerType: "webhook", hasPullRequest: false, createdAt: Date(), state: .failed,
@@ -545,14 +634,12 @@ private func cacheDirectoryWithFailedPipeline() throws -> URL {
     currentOrganizations = ["side-project"]
     await store.refresh()
     let requestVariables = try githubSearchVariables(in: transport)
-    try #require(requestVariables.count == 4)
-    // The summary and the authored search of one refresh go out together, in either order.
-    let firstRefresh = requestVariables[0..<2]
-    let secondRefresh = requestVariables[2..<4]
-    let firstRequested = try #require(firstRefresh.compactMap { $0["requestedQuery"] as? String }.first)
-    let firstAuthored = try #require(firstRefresh.compactMap { $0["authoredQuery"] as? String }.first)
-    let secondRequested = try #require(secondRefresh.compactMap { $0["requestedQuery"] as? String }.first)
-    let secondAuthored = try #require(secondRefresh.compactMap { $0["authoredQuery"] as? String }.first)
+    // Each refresh sends the summary and the first authored page in one request.
+    try #require(requestVariables.count == 2)
+    let firstRequested = try #require(requestVariables[0]["requestedQuery"] as? String)
+    let firstAuthored = try #require(requestVariables[0]["authoredQuery"] as? String)
+    let secondRequested = try #require(requestVariables[1]["requestedQuery"] as? String)
+    let secondAuthored = try #require(requestVariables[1]["authoredQuery"] as? String)
     #expect(firstRequested.hasSuffix(" org:acme"))
     #expect(firstAuthored.hasSuffix(" org:acme"))
     #expect(secondRequested.hasSuffix(" org:side-project"))
