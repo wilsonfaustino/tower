@@ -23,12 +23,15 @@ extension GitHubClient {
     ]
     let results = await withTaskGroup(of: (Int, Result<([ActivityNode], Bool), SourceFailure>).self) { group in
       for (index, search) in searches.enumerated() {
+        // A return inside the do-catch made Release builds send index 0 for every task. Keep it outside.
         group.addTask {
+          let result: Result<([ActivityNode], Bool), SourceFailure>
           do throws(SourceFailure) {
-            return (index, .success(try await activityNodes(token: token, search: search, login: login)))
+            result = .success(try await activityNodes(token: token, search: search, login: login))
           } catch {
-            return (index, .failure(error))
+            result = .failure(error)
           }
+          return (index, result)
         }
       }
       var results: [Result<([ActivityNode], Bool), SourceFailure>?] = Array(repeating: nil, count: searches.count)
