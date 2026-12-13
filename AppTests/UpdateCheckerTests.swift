@@ -93,8 +93,8 @@ private struct FetchFailure: Error {}
     // The update scenario's check fails, and the version that start() found still stands.
     checker.demoScenario = DemoScenario(name: .update, now: .now)
     checker.start()
-    #expect(checker.availableVersion == "1.0.0")
-    #expect(await checker.checkNow() == .newer("1.0.0"))
+    #expect(checker.availableVersion == "2.0.0")
+    #expect(await checker.checkNow() == .newer("2.0.0"))
     #expect(fetchCount.value == 0)
   }
 
