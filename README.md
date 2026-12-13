@@ -129,13 +129,6 @@ The script runs `release.sh --allow-dirty`, quits a running Tower, replaces `/Ap
 | `packaging/Casks/` | Homebrew cask template that the release workflow copies into the tap |
 | `docs/superpowers/` | Specs and implementation plans |
 
-## Next steps
-
-1. Update the landing page preview to show Activity and how to copy a recap.
-2. **Later:** GitHub sign-in without `gh`.
-
-Update this list when an item ships or changes.
-
 ## Documents
 
 - MVP spec: [`docs/superpowers/specs/2026-11-05-tower-mvp-design.md`](docs/superpowers/specs/2026-11-05-tower-mvp-design.md)
