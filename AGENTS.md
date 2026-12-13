@@ -10,7 +10,7 @@ Default labels: needs-triage, needs-info, ready-for-agent, ready-for-human, wont
 
 ### Roadmap
 
-The roadmap lives first in the Serena memory `roadmap` (project `tower`). Read it before you answer "what is next" or plan new work. GitHub issues and the README "Next steps" list can be empty or behind it. When an item ships or changes, update the memory and the README list.
+The roadmap lives in the Serena memory `roadmap` (project `tower`). Read it before you answer "what is next" or plan new work. Record small items in that memory and file bigger work as GitHub issues. The README does not track next steps. When an item ships or changes, update the memory.
 
 ### Domain docs
 
