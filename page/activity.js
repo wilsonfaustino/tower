@@ -109,8 +109,11 @@ export function startActivity({ panel, closeSettings }) {
   const activityView = panel.querySelector("#activity-view");
   const recapView = panel.querySelector("#recap-view");
   const status = panel.querySelector("#activity-status");
+  const queueList = panel.querySelector(".scroll-list");
   let state = { view: "queue", period: 7, metricIndex: 0, slot: null };
   let savedListScroll = 0;
+  // Not every browser keeps the scroll offset of a box hidden with display: none.
+  let savedQueueScroll = 0;
   // A copy that finishes after a render belongs to a screen that is gone, so it shows nothing.
   let renderCount = 0;
   let copiedTimer;
@@ -155,11 +158,15 @@ export function startActivity({ panel, closeSettings }) {
     state = ACTIONS[name](state, Number(value));
     if (state === previous) return;
 
-    if (name === "open-activity") closeSettings();
+    if (name === "open-activity") {
+      closeSettings();
+      savedQueueScroll = queueList.scrollTop;
+    }
     if (name === "recap") savedListScroll = activityView.querySelector(".activity-list").scrollTop;
     if (name === "period") savedListScroll = 0;
     render();
     if (name === "back-to-activity") activityView.querySelector(".activity-list").scrollTop = savedListScroll;
+    if (name === "queue") queueList.scrollTop = savedQueueScroll;
     const focusKey = name === "show-all" ? `bar-${previous.slot}` : FOCUS_AFTER[name] ?? actionKey;
     panel.querySelector(`[data-action="${focusKey}"]`).focus({ preventScroll: true });
     status.textContent = statusText(state);
