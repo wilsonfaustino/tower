@@ -73,7 +73,7 @@ struct DemoScenarioTests {
   }
 
   @Test func onlyUpdateHasANewerVersion() {
-    #expect(DemoScenario(name: .update, now: demoNow).availableVersion == "1.0.0")
+    #expect(DemoScenario(name: .update, now: demoNow).availableVersion == "2.0.0")
     #expect(demoSections(.update).map(\.kind) == SectionKind.allCases)
     let otherNames = DemoScenario.Name.allCases.filter { $0 != .update }
     #expect(otherNames.allSatisfy { DemoScenario(name: $0, now: demoNow).availableVersion == nil })

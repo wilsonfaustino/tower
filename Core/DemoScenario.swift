@@ -80,7 +80,7 @@ public struct DemoScenario: Sendable {
       changedGitHubSnapshot = nil
       changedPipelines = nil
     }
-    availableVersion = name == .update ? "1.0.0" : nil
+    availableVersion = name == .update ? "2.0.0" : nil
     switch name {
     case .typical, .longList, .notify, .update:
       activity = ActivitySnapshot(events: factory.activityEvents)
