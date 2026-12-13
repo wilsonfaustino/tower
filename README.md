@@ -131,8 +131,7 @@ The script runs `release.sh --allow-dirty`, quits a running Tower, replaces `/Ap
 
 ## Next steps
 
-1. Update the landing page preview to show Activity and how to copy a recap.
-2. **Later:** GitHub sign-in without `gh`.
+1. **Later:** GitHub sign-in without `gh`.
 
 Update this list when an item ships or changes.
 
