@@ -234,6 +234,7 @@ button.row:hover { background: #ffffff0d; }
   --bar-current: #78b5ff;
   --bar-previous: #919aaa;
   display: flex; flex-direction: column; flex: 1; min-height: 0;
+  margin-inline: -6px; padding-inline: 6px; overflow-y: auto; overscroll-behavior: contain;
   font-size: 13px; font-variant-numeric: tabular-nums;
 }
 .screen button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; border-radius: 6px; }
@@ -272,7 +273,7 @@ button.row:hover { background: #ffffff0d; }
 .list-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 37px; padding: 12px 0 5px; border-top: 1px solid var(--edge); font-size: 12.5px; font-weight: 620; }
 .list-heading span { font-size: 11.5px; font-weight: 430; color: var(--secondary); }
 .list-heading button { padding: 2px 4px; font-size: 11.5px; font-weight: 510; color: var(--screen-blue); white-space: nowrap; }
-.activity-list { flex: 1; min-height: 0; overflow: auto; margin-inline: -6px; padding-inline: 6px; scrollbar-width: thin; scrollbar-color: #ffffff35 transparent; overscroll-behavior: contain; }
+.activity-list { flex: 1 0 100px; overflow: auto; margin-inline: -6px; padding-inline: 6px; scrollbar-width: thin; scrollbar-color: #ffffff35 transparent; overscroll-behavior: contain; }
 .activity-item { display: flex; align-items: center; gap: 10px; min-height: 46px; padding-block: 5px; }
 .activity-item + .activity-item { border-top: 1px solid #ffffff0d; }
 .activity-item > .ph { margin-left: 2px; font-size: 17px; color: var(--secondary); }
@@ -284,7 +285,7 @@ button.row:hover { background: #ffffff0d; }
 .activity-empty { padding-block: 24px; text-align: center; }
 .copy-failure:not(:empty) { margin-bottom: 8px; padding: 6px; font-size: 12px; color: var(--urgent); }
 .recap-text {
-  flex: 0 1 auto; min-height: 0; overflow: auto; margin-bottom: 8px; padding: 12px;
+  flex: 0 1 auto; min-height: 100px; overflow: auto; margin-bottom: 8px; padding: 12px;
   border-radius: 9px; background: var(--surface); font-size: 13px; line-height: 1.6;
   white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text;
   scrollbar-width: thin; scrollbar-color: #ffffff35 transparent; overscroll-behavior: contain;
@@ -482,6 +483,13 @@ pre { padding: 28px 20px; white-space: pre-wrap; overflow-wrap: anywhere; font-s
 @media (max-width: 400px) {
   /* Room for the Sample data label: the search and control icons go first. */
   .menubar > svg:not(.ph) { display: none; }
+  .metrics { grid-template-columns: 1fr 1fr; }
+  .metrics button { min-height: 44px; font-size: 12px; }
+  .screen-header button, .period-picker button, .list-heading button { min-height: 44px; }
+  .period-row { flex-wrap: wrap; gap: 4px; }
+  .period-range .ph { display: none; }
+  .period-picker button { min-width: 48px; }
+  .plot-pair span { font-size: 10px; }
 }
 @media (max-width: 365px) {
   .wrap { width: calc(100% - 30px); }
