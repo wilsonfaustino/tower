@@ -147,6 +147,7 @@ h1 { margin-top: 26px; font-size: clamp(48px, 5.8vw, 80px); line-height: 1.03; }
   box-shadow: 0 3px 9px #132d5012, inset 0 1px #ffffff61;
 }
 .menubar .ph { font-size: 19px; }
+.sample-label { margin-right: auto; font-size: 12px; font-weight: 560; white-space: nowrap; color: #2c4466; }
 .menubar .ph:first-of-type { font-size: 23px; }
 #cab {
   border-radius: 7px; background: #3f649349; display: flex;
@@ -477,6 +478,10 @@ pre { padding: 28px 20px; white-space: pre-wrap; overflow-wrap: anywhere; font-s
   .release { display: none; }
   .hero-text { padding-top: 76px; }
   .hero h1 { margin-top: 12px; }
+}
+@media (max-width: 400px) {
+  /* Room for the Sample data label: the search and control icons go first. */
+  .menubar > svg:not(.ph) { display: none; }
 }
 @media (max-width: 365px) {
   .wrap { width: calc(100% - 30px); }

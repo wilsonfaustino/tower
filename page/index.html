@@ -97,11 +97,11 @@ SOFTWARE.
       <div class="wrap hero-text">
         <div class="intro">
           <!-- The two direct download links and this version label track the same release. -->
-          <a class="release" href="https://github.com/wilsonfaustino/tower/releases/tag/v0.8.0"><span>v0.8.0</span> What’s new <svg class="ph" aria-hidden="true"><use href="#i-caret-right"/></svg></a>
+          <a class="release" href="https://github.com/wilsonfaustino/tower/releases/tag/v1.0.0"><span>v1.0.0</span> What’s new <svg class="ph" aria-hidden="true"><use href="#i-caret-right"/></svg></a>
           <h1 id="headline">Your dev queue,<br> in the menu bar.</h1>
-          <p class="hero__lead">Tower brings GitHub pull requests, Jira tickets and CircleCI pipelines to your Mac in one queue, sorted by urgency.</p>
+          <p class="hero__lead">Tower brings GitHub pull requests, Jira tickets and CircleCI pipelines to your Mac in one queue, sorted by urgency. Open Activity to see what you finished and copy a Recap.</p>
           <div class="btn-row">
-            <a class="btn btn--primary" href="https://github.com/wilsonfaustino/tower/releases/download/v0.8.0/Tower-0.8.0.zip"><img src="assets/icons/apple.svg" width="18" height="22" alt="">Download for Mac</a>
+            <a class="btn btn--primary" href="https://github.com/wilsonfaustino/tower/releases/download/v1.0.0/Tower-1.0.0.zip"><img src="assets/icons/apple.svg" width="18" height="22" alt="">Download for Mac</a>
             <a class="btn btn--secondary" href="#install"><svg class="ph" aria-hidden="true"><use href="#i-terminal"/></svg>Homebrew</a>
           </div>
           <p class="requirements">Requires macOS 26+ and the <a href="https://cli.github.com/">GitHub CLI</a>.</p>
@@ -109,6 +109,7 @@ SOFTWARE.
 
         <div class="desk hero__art app-frame" role="group" aria-label="Interactive Tower preview with demo data">
           <div class="menubar">
+            <span class="sample-label">Sample data</span>
             <button aria-label="Toggle Tower preview" aria-controls="panel" aria-expanded="true" id="cab">
               <svg width="18" height="18" viewBox="0 0 18 18"><defs><mask id="cab-hero-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="18" height="18"><rect width="18" height="18" fill="#fff"/><rect x="8" y="5.5" width="2" height="3" fill="#000"/><rect x="8" y="9.5" width="2" height="1" fill="#000"/></mask></defs><circle cx="9" cy="1.75" r="1.5" fill="currentColor"/><path d="M2.75 4.75H15.25L13.25 10.75H4.75Z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" mask="url(#cab-hero-mask)"/><path d="M6.75 10.75V16M11.25 10.75V16" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M4.75 16.75H13.25" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg> 1
             </button>
@@ -404,6 +405,7 @@ SOFTWARE.
           <div><h3>How do I connect Jira and CircleCI?</h3><p>In Settings, enter your Jira Cloud site, email and API token. For CircleCI, add an API token and one project slug per line, like <code>gh/org/repo</code>.</p></div>
           <div><h3>Can I limit review requests?</h3><p>Yes. Filter GitHub by organization, narrow team requests by author or select Direct only for reviews addressed to you.</p></div>
           <div><h3>Where do drafts and running builds go?</h3><p>Drafts and PRs awaiting review go in Waiting. Watch pins running CircleCI pipelines below both tabs. Choose Consolidated in Settings to see everything in one list.</p></div>
+          <div><h3>What goes into a Recap?</h3><p>Choose Today, 7 days or 30 days. Tower counts pull requests you merged, opened and reviewed, plus Jira tickets you finished. Completed work lists merged pull requests and finished tickets together when the title or branch contains the ticket key. Copy the text into your team update. A plus sign means Tower found only some results. Recap says "at least" for those counts and marks missing sources as unavailable.</p></div>
           <div><h3>How often does Tower refresh?</h3><p>Every 5 minutes, or every 2 minutes when all services are offline. Press Command and R to refresh immediately.</p></div>
           <div><h3>How do updates work?</h3><p>Tower checks GitHub at launch and once a day. Homebrew installs can update from the panel. For a manual install, get the <a href="https://github.com/wilsonfaustino/tower/releases/latest">latest release</a>.</p></div>
         </div>
@@ -417,7 +419,7 @@ SOFTWARE.
         <div>
           <h2>Install Tower</h2>
           <p>Download the signed, Apple-notarized app and move it to Applications, or run both commands in Terminal.</p>
-          <a class="btn btn--primary" href="https://github.com/wilsonfaustino/tower/releases/download/v0.8.0/Tower-0.8.0.zip"><img loading="lazy" src="assets/icons/apple.svg" width="18" height="22" alt="">Download for Mac</a>
+          <a class="btn btn--primary" href="https://github.com/wilsonfaustino/tower/releases/download/v1.0.0/Tower-1.0.0.zip"><img loading="lazy" src="assets/icons/apple.svg" width="18" height="22" alt="">Download for Mac</a>
         </div>
         <div>
           <div class="terminal">
