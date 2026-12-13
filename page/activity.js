@@ -1,6 +1,7 @@
-import { METRICS, PERIODS, activityReport, bucketWord, countPhrase, periodRange } from "./activity-data.js";
+import { METRICS, PERIODS, activityReport, bucketWord, countPhrase, periodRange, recapText } from "./activity-data.js";
 
 const ROW_ICONS = ["i-git-merge", "i-git-pull-request", "i-chat-text", "i-check-square"];
+const COPIED_LABEL_MS = 2000;
 
 const icon = symbol => `<svg class="ph" aria-hidden="true"><use href="#${symbol}"/></svg>`;
 const itemCount = count => (count === 1 ? "1 item" : `${count} items`);
@@ -9,6 +10,8 @@ const itemCount = count => (count === 1 ? "1 item" : `${count} items`);
 const ACTIONS = {
   "open-activity": state => ({ ...state, view: "activity" }),
   queue: state => ({ ...state, view: "queue", slot: null }),
+  recap: state => ({ ...state, view: "recap" }),
+  "back-to-activity": state => ({ ...state, view: "activity" }),
   "show-all": state => ({ ...state, slot: null }),
   period: (state, period) => (period === state.period ? state : { ...state, period, slot: null }),
   metric: (state, metricIndex) => (metricIndex === state.metricIndex ? state : { ...state, metricIndex, slot: null }),
@@ -17,12 +20,13 @@ const ACTIONS = {
 
 // Escape takes the first step that applies, one per press.
 const BACK_STEPS = [
+  { appliesTo: state => state.view === "recap", action: "back-to-activity" },
   { appliesTo: state => state.slot !== null, action: "show-all" },
   { appliesTo: state => state.view === "activity", action: "queue" },
 ];
 
 // The control that gets focus after an action. Actions not listed keep focus on the control they changed.
-const FOCUS_AFTER = { "open-activity": "queue", queue: "open-activity" };
+const FOCUS_AFTER = { "open-activity": "queue", queue: "open-activity", recap: "back-to-activity", "back-to-activity": "recap" };
 
 function screenHeader(backAction, backLabel, title, trailingButton) {
   return `<div class="screen-header">
@@ -73,7 +77,8 @@ function activityMarkup(state) {
     ? `<ul>${rows.join("")}</ul>`
     : `<p class="activity-empty">No ${metric.noun} in this interval.</p>`;
 
-  return `${screenHeader("queue", "Queue", "Activity", "")}
+  const recapButton = `<button type="button" data-action="recap">${icon("i-clipboard-text")}Recap</button>`;
+  return `${screenHeader("queue", "Queue", "Activity", recapButton)}
     ${periodRow(state)}
     <div class="metrics" role="group" aria-label="Activity type">${metricButtons.join("")}</div>
     <div class="chart-key"><span><i></i>${report.range} <b>· ${report.currentTotal}</b></span><span><i></i>${report.previousRange} <b>· ${report.previousTotal}</b></span></div>
@@ -85,31 +90,76 @@ function activityMarkup(state) {
     <div class="activity-list" role="region" aria-label="Activity items" tabindex="0">${listBody}</div>`;
 }
 
+// The text goes in with textContent after render, so it stays plain text.
+function recapMarkup(state) {
+  return `${screenHeader("back-to-activity", "Activity", "Recap", `<button type="button" data-action="copy">Copy</button>`)}
+    ${periodRow(state)}
+    <p class="copy-failure" role="alert"></p>
+    <div class="recap-text" role="region" aria-label="Recap text" tabindex="0"></div>`;
+}
+
 function statusText(state) {
   if (state.view === "queue") return "Queue";
+  if (state.view === "recap") return `Recap, ${periodRange(state.period)}`;
   const report = activityReport(state.period, state.metricIndex, state.slot);
   return `${METRICS[state.metricIndex].listTitle}, ${report.range}, ${itemCount(report.items.length)}`;
 }
 
 export function startActivity({ panel, closeSettings }) {
   const activityView = panel.querySelector("#activity-view");
+  const recapView = panel.querySelector("#recap-view");
   const status = panel.querySelector("#activity-status");
   let state = { view: "queue", period: 7, metricIndex: 0, slot: null };
+  let savedListScroll = 0;
+  // A copy that finishes after a render belongs to a screen that is gone, so it shows nothing.
+  let renderCount = 0;
+  let copiedTimer;
 
   function render() {
+    renderCount++;
+    clearTimeout(copiedTimer);
     panel.dataset.screen = state.view;
     activityView.hidden = state.view !== "activity";
+    recapView.hidden = state.view !== "recap";
     activityView.innerHTML = state.view === "activity" ? activityMarkup(state) : "";
+    recapView.innerHTML = state.view === "recap" ? recapMarkup(state) : "";
+    if (state.view === "recap") recapView.querySelector(".recap-text").textContent = recapText(state.period);
+  }
+
+  async function copyRecap() {
+    clearTimeout(copiedTimer);
+    const copyRender = renderCount;
+    const copyButton = recapView.querySelector('[data-action="copy"]');
+    const failure = recapView.querySelector(".copy-failure");
+    const recapRegion = recapView.querySelector(".recap-text");
+    failure.textContent = "";
+    try {
+      await navigator.clipboard.writeText(recapRegion.textContent);
+      if (copyRender !== renderCount) return;
+      copyButton.textContent = "Copied";
+      status.textContent = "Copied";
+      copiedTimer = setTimeout(() => { copyButton.textContent = "Copy"; }, COPIED_LABEL_MS);
+    } catch {
+      if (copyRender !== renderCount) return;
+      copyButton.textContent = "Copy";
+      failure.textContent = "Select the text and copy it manually.";
+      recapRegion.focus({ preventScroll: true });
+      getSelection().selectAllChildren(recapRegion);
+    }
   }
 
   function run(actionKey) {
+    if (actionKey === "copy") return copyRecap();
     const [, name, value] = actionKey.match(/^(.+?)(?:-(\d+))?$/);
     const previous = state;
     state = ACTIONS[name](state, Number(value));
     if (state === previous) return;
 
     if (name === "open-activity") closeSettings();
+    if (name === "recap") savedListScroll = activityView.querySelector(".activity-list").scrollTop;
+    if (name === "period") savedListScroll = 0;
     render();
+    if (name === "back-to-activity") activityView.querySelector(".activity-list").scrollTop = savedListScroll;
     const focusKey = name === "show-all" ? `bar-${previous.slot}` : FOCUS_AFTER[name] ?? actionKey;
     panel.querySelector(`[data-action="${focusKey}"]`).focus({ preventScroll: true });
     status.textContent = statusText(state);

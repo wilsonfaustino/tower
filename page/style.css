@@ -281,6 +281,13 @@ button.row:hover { background: #ffffff0d; }
 .item-meta, .item-when, .activity-empty { margin-top: 2px; font-size: 11.5px; line-height: 1.4; color: var(--secondary); }
 .item-when { margin: 0; white-space: nowrap; }
 .activity-empty { padding-block: 24px; text-align: center; }
+.copy-failure:not(:empty) { margin-bottom: 8px; padding: 6px; font-size: 12px; color: var(--urgent); }
+.recap-text {
+  flex: 0 1 auto; min-height: 0; overflow: auto; margin-bottom: 8px; padding: 12px;
+  border-radius: 9px; background: var(--surface); font-size: 13px; line-height: 1.6;
+  white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text;
+  scrollbar-width: thin; scrollbar-color: #ffffff35 transparent; overscroll-behavior: contain;
+}
 
 /* Product walkthrough */
 .section:not(.is-live), .closing { min-height: 100svh; padding-block: clamp(44px, 8svh, 100px); display: grid; align-items: center; }
