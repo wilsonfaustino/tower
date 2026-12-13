@@ -131,7 +131,8 @@ The script runs `release.sh --allow-dirty`, quits a running Tower, replaces `/Ap
 
 ## Next steps
 
-1. **Later:** GitHub sign-in without `gh`.
+1. Remove the short freeze when Activity switches to 30 days (#116).
+2. **Later:** GitHub sign-in without `gh`.
 
 Update this list when an item ships or changes.
 
