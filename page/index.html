@@ -24,7 +24,7 @@
   <script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
   <script type="module" src="assets/motion/motion.js"></script>
   <script type="module" src="assets/moments/moments.js"></script>
-  <script defer src="page.js"></script>
+  <script type="module" src="page.js"></script>
 </head>
 <body>
 <!-- Split hero on sky, Outfit, centred navigation, pinned chapters, dark privacy band and footer. -->
@@ -57,6 +57,7 @@ SOFTWARE.
   <symbol id="i-battery-high" viewBox="0 0 256 256"><path d="M196,52H28A28,28,0,0,0,0,80v96a28,28,0,0,0,28,28H196a28,28,0,0,0,28-28V80A28,28,0,0,0,196,52Zm4,124a4,4,0,0,1-4,4H28a4,4,0,0,1-4-4V80a4,4,0,0,1,4-4H196a4,4,0,0,1,4,4Zm-56-72v48a12,12,0,0,1-24,0V104a12,12,0,0,1,24,0Zm-40,0v48a12,12,0,0,1-24,0V104a12,12,0,0,1,24,0Zm-40,0v48a12,12,0,0,1-24,0V104a12,12,0,0,1,24,0Zm192,0v48a12,12,0,0,1-24,0V104a12,12,0,0,1,24,0Z"/></symbol>
   <symbol id="i-bug" viewBox="0 0 256 256"><path d="M140,88a16,16,0,1,1,16,16A16,16,0,0,1,140,88ZM100,72a16,16,0,1,0,16,16A16,16,0,0,0,100,72Zm120,72a91.84,91.84,0,0,1-2.34,20.64L236.81,173a12,12,0,0,1-9.62,22l-18-7.85a92,92,0,0,1-162.46,0l-18,7.85a12,12,0,1,1-9.62-22l19.15-8.36A91.84,91.84,0,0,1,36,144v-4H16a12,12,0,0,1,0-24H36v-4a91.84,91.84,0,0,1,2.34-20.64L19.19,83a12,12,0,0,1,9.62-22l18,7.85a92,92,0,0,1,162.46,0l18-7.85a12,12,0,1,1,9.62,22l-19.15,8.36A91.84,91.84,0,0,1,220,112v4h20a12,12,0,0,1,0,24H220ZM60,116H196v-4a68,68,0,0,0-136,0Zm56,94.92V140H60v4A68.1,68.1,0,0,0,116,210.92ZM196,144v-4H140v70.92A68.1,68.1,0,0,0,196,144Z"/></symbol>
   <symbol id="i-caret-right" viewBox="0 0 256 256"><path d="M184.49,136.49l-80,80a12,12,0,0,1-17-17L159,128,87.51,56.49a12,12,0,1,1,17-17l80,80A12,12,0,0,1,184.49,136.49Z"/></symbol>
+  <symbol id="i-caret-left" viewBox="0 0 256 256"><path transform="matrix(-1 0 0 1 256 0)" d="M184.49,136.49l-80,80a12,12,0,0,1-17-17L159,128,87.51,56.49a12,12,0,1,1,17-17l80,80A12,12,0,0,1,184.49,136.49Z"/></symbol>
   <symbol id="i-eye-slash" viewBox="0 0 256 256"><path d="M56.88,31.93A12,12,0,1,0,39.12,48.07l16,17.65C20.67,88.66,5.72,121.58,5,123.13a12.08,12.08,0,0,0,0,9.75c.37.82,9.13,20.26,28.49,39.61C59.37,198.34,92,212,128,212a131.34,131.34,0,0,0,51-10l20.09,22.1a12,12,0,0,0,17.76-16.14ZM128,188c-29.59,0-55.47-10.73-76.91-31.88A130.69,130.69,0,0,1,29.52,128c5.27-9.31,18.79-29.9,42-44.29l90.09,99.11A109.33,109.33,0,0,1,128,188Zm123-55.12c-.36.81-9,20-28,39.16a12,12,0,1,1-17-16.9A130.48,130.48,0,0,0,226.48,128a130.36,130.36,0,0,0-21.57-28.12C183.46,78.73,157.59,68,128,68c-3.35,0-6.7.14-10,.42a12,12,0,1,1-2-23.91c3.93-.34,8-.51,12-.51,36,0,68.63,13.67,94.49,39.52,19.35,19.35,28.11,38.8,28.48,39.61A12.08,12.08,0,0,1,251,132.88Z"/></symbol>
   <symbol id="i-eye" viewBox="0 0 256 256"><path d="M251,123.13c-.37-.81-9.13-20.26-28.48-39.61C196.63,57.67,164,44,128,44S59.37,57.67,33.51,83.52C14.16,102.87,5.4,122.32,5,123.13a12.08,12.08,0,0,0,0,9.75c.37.82,9.13,20.26,28.49,39.61C59.37,198.34,92,212,128,212s68.63-13.66,94.48-39.51c19.36-19.35,28.12-38.79,28.49-39.61A12.08,12.08,0,0,0,251,123.13Zm-46.06,33C183.47,177.27,157.59,188,128,188s-55.47-10.73-76.91-31.88A130.36,130.36,0,0,1,29.52,128,130.45,130.45,0,0,1,51.09,99.89C72.54,78.73,98.41,68,128,68s55.46,10.73,76.91,31.89A130.36,130.36,0,0,1,226.48,128,130.45,130.45,0,0,1,204.91,156.12ZM128,84a44,44,0,1,0,44,44A44.05,44.05,0,0,0,128,84Zm0,64a20,20,0,1,1,20-20A20,20,0,0,1,128,148Z"/></symbol>
   <symbol id="i-gear" viewBox="0 0 256 256"><path d="M128,76a52,52,0,1,0,52,52A52.06,52.06,0,0,0,128,76Zm0,80a28,28,0,1,1,28-28A28,28,0,0,1,128,156Zm92-27.21v-1.58l14-17.51a12,12,0,0,0,2.23-10.59A111.75,111.75,0,0,0,225,71.89,12,12,0,0,0,215.89,66L193.61,63.5l-1.11-1.11L190,40.1A12,12,0,0,0,184.11,31a111.67,111.67,0,0,0-27.23-11.27A12,12,0,0,0,146.3,22L128.79,36h-1.58L109.7,22a12,12,0,0,0-10.59-2.23A111.75,111.75,0,0,0,71.89,31.05,12,12,0,0,0,66,40.11L63.5,62.39,62.39,63.5,40.1,66A12,12,0,0,0,31,71.89,111.67,111.67,0,0,0,19.77,99.12,12,12,0,0,0,22,109.7l14,17.51v1.58L22,146.3a12,12,0,0,0-2.23,10.59,111.75,111.75,0,0,0,11.29,27.22A12,12,0,0,0,40.11,190l22.28,2.48,1.11,1.11L66,215.9A12,12,0,0,0,71.89,225a111.67,111.67,0,0,0,27.23,11.27A12,12,0,0,0,109.7,234l17.51-14h1.58l17.51,14a12,12,0,0,0,10.59,2.23A111.75,111.75,0,0,0,184.11,225a12,12,0,0,0,5.91-9.06l2.48-22.28,1.11-1.11L215.9,190a12,12,0,0,0,9.06-5.91,111.67,111.67,0,0,0,11.27-27.23A12,12,0,0,0,234,146.3Zm-24.12-4.89a70.1,70.1,0,0,1,0,8.2,12,12,0,0,0,2.61,8.22l12.84,16.05A86.47,86.47,0,0,1,207,166.86l-20.43,2.27a12,12,0,0,0-7.65,4,69,69,0,0,1-5.8,5.8,12,12,0,0,0-4,7.65L166.86,207a86.47,86.47,0,0,1-10.49,4.35l-16.05-12.85a12,12,0,0,0-7.5-2.62c-.24,0-.48,0-.72,0a70.1,70.1,0,0,1-8.2,0,12.06,12.06,0,0,0-8.22,2.6L99.63,211.33A86.47,86.47,0,0,1,89.14,207l-2.27-20.43a12,12,0,0,0-4-7.65,69,69,0,0,1-5.8-5.8,12,12,0,0,0-7.65-4L49,166.86a86.47,86.47,0,0,1-4.35-10.49l12.84-16.05a12,12,0,0,0,2.61-8.22,70.1,70.1,0,0,1,0-8.2,12,12,0,0,0-2.61-8.22L44.67,99.63A86.47,86.47,0,0,1,49,89.14l20.43-2.27a12,12,0,0,0,7.65-4,69,69,0,0,1,5.8-5.8,12,12,0,0,0,4-7.65L89.14,49a86.47,86.47,0,0,1,10.49-4.35l16.05,12.85a12.06,12.06,0,0,0,8.22,2.6,70.1,70.1,0,0,1,8.2,0,12,12,0,0,0,8.22-2.6l16.05-12.85A86.47,86.47,0,0,1,166.86,49l2.27,20.43a12,12,0,0,0,4,7.65,69,69,0,0,1,5.8,5.8,12,12,0,0,0,7.65,4L207,89.14a86.47,86.47,0,0,1,4.35,10.49l-12.84,16.05A12,12,0,0,0,195.88,123.9Z"/></symbol>
@@ -70,6 +71,11 @@ SOFTWARE.
   <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/></symbol>
   <symbol id="i-terminal" viewBox="0 0 24 24"><path d="m4 5 7 7-7 7m9-1h7" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M5 16H4a2 2 0 0 1-2-2V5a3 3 0 0 1 3-3h9a2 2 0 0 1 2 2v1"/></g></symbol>
+  <symbol id="i-chart-bar" viewBox="0 0 24 24"><path d="M4 20v-6m8 6V4m8 16V9" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></g></symbol>
+  <symbol id="i-clipboard-text" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-13a2 2 0 0 0-2-2h-2"/><rect x="9" y="2.5" width="6" height="4" rx="1.5"/><path d="M9 12h6M9 16h4"/></g></symbol>
+  <symbol id="i-chat-text" viewBox="0 0 24 24"><path d="M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H9l-6 4zM8 9h8m-8 4h5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-check-square" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="m7 12 3.5 3.5L17 9"/></g></symbol>
 </svg>
 
   <header class="nav nav--centre">
@@ -91,11 +97,11 @@ SOFTWARE.
       <div class="wrap hero-text">
         <div class="intro">
           <!-- The two direct download links and this version label track the same release. -->
-          <a class="release" href="https://github.com/wilsonfaustino/tower/releases/tag/v0.8.0"><span>v0.8.0</span> What’s new <svg class="ph" aria-hidden="true"><use href="#i-caret-right"/></svg></a>
+          <a class="release" href="https://github.com/wilsonfaustino/tower/releases/tag/v1.0.0"><span>v1.0.0</span> What’s new <svg class="ph" aria-hidden="true"><use href="#i-caret-right"/></svg></a>
           <h1 id="headline">Your dev queue,<br> in the menu bar.</h1>
-          <p class="hero__lead">Tower brings GitHub pull requests, Jira tickets and CircleCI pipelines to your Mac in one queue, sorted by urgency.</p>
+          <p class="hero__lead">Tower brings GitHub pull requests, Jira tickets and CircleCI pipelines to your Mac in one queue, sorted by urgency. Open Activity to see what you finished and copy a Recap.</p>
           <div class="btn-row">
-            <a class="btn btn--primary" href="https://github.com/wilsonfaustino/tower/releases/download/v0.8.0/Tower-0.8.0.zip"><img src="assets/icons/apple.svg" width="18" height="22" alt="">Download for Mac</a>
+            <a class="btn btn--primary" href="https://github.com/wilsonfaustino/tower/releases/download/v1.0.0/Tower-1.0.0.zip"><img src="assets/icons/apple.svg" width="18" height="22" alt="">Download for Mac</a>
             <a class="btn btn--secondary" href="#install"><svg class="ph" aria-hidden="true"><use href="#i-terminal"/></svg>Homebrew</a>
           </div>
           <p class="requirements">Requires macOS 26+ and the <a href="https://cli.github.com/">GitHub CLI</a>.</p>
@@ -103,6 +109,7 @@ SOFTWARE.
 
         <div class="desk hero__art app-frame" role="group" aria-label="Interactive Tower preview with demo data">
           <div class="menubar">
+            <span class="sample-label">Sample data</span>
             <button aria-label="Toggle Tower preview" aria-controls="panel" aria-expanded="true" id="cab">
               <svg width="18" height="18" viewBox="0 0 18 18"><defs><mask id="cab-hero-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="18" height="18"><rect width="18" height="18" fill="#fff"/><rect x="8" y="5.5" width="2" height="3" fill="#000"/><rect x="8" y="9.5" width="2" height="1" fill="#000"/></mask></defs><circle cx="9" cy="1.75" r="1.5" fill="currentColor"/><path d="M2.75 4.75H15.25L13.25 10.75H4.75Z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" mask="url(#cab-hero-mask)"/><path d="M6.75 10.75V16M11.25 10.75V16" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M4.75 16.75H13.25" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg> 1
             </button>
@@ -114,6 +121,7 @@ SOFTWARE.
           <div id="panel" class="panel">
             <div class="panel-header">
               <div><p class="panel-title">Tower</p><p class="panel-sub" role="status">Updated just now</p></div>
+              <button id="open-activity" data-action="open-activity"><svg class="ph" aria-hidden="true"><use href="#i-chart-bar"/></svg>Activity</button>
               <button id="refresh" aria-label="Refresh demo queue"><svg class="ph" aria-hidden="true"><use href="#i-arrow-clockwise"/></svg></button>
               <button id="settings" aria-label="Preview settings" aria-expanded="false" aria-controls="settings-panel"><svg class="ph" aria-hidden="true"><use href="#i-gear"/></svg></button>
               <div id="settings-panel" hidden>
@@ -288,6 +296,9 @@ SOFTWARE.
               <button data-filter="ready" aria-pressed="false"><span class="dot ready"></span>Passing</button>
               <button data-filter="pending" aria-pressed="false"><span class="dot pending"></span>Pending</button>
             </div>
+            <div id="activity-view" class="screen" hidden></div>
+            <div id="recap-view" class="screen" hidden></div>
+            <p id="activity-status" class="visually-hidden" aria-live="polite"></p>
           </div>
         </div>
         <svg class="flight" viewBox="0 0 680 150" aria-hidden="true">
@@ -394,6 +405,7 @@ SOFTWARE.
           <div><h3>How do I connect Jira and CircleCI?</h3><p>In Settings, enter your Jira Cloud site, email and API token. For CircleCI, add an API token and one project slug per line, like <code>gh/org/repo</code>.</p></div>
           <div><h3>Can I limit review requests?</h3><p>Yes. Filter GitHub by organization, narrow team requests by author or select Direct only for reviews addressed to you.</p></div>
           <div><h3>Where do drafts and running builds go?</h3><p>Drafts and PRs awaiting review go in Waiting. Watch pins running CircleCI pipelines below both tabs. Choose Consolidated in Settings to see everything in one list.</p></div>
+          <div><h3>What goes into a Recap?</h3><p>Choose Today, 7 days or 30 days. Tower counts pull requests you merged, opened and reviewed, plus Jira tickets you finished. Completed work lists merged pull requests and finished tickets together when the title or branch contains the ticket key. Copy the text into your team update. A plus sign means Tower found only some results. Recap says "at least" for those counts and marks missing sources as unavailable.</p></div>
           <div><h3>How often does Tower refresh?</h3><p>Every 5 minutes, or every 2 minutes when all services are offline. Press Command and R to refresh immediately.</p></div>
           <div><h3>How do updates work?</h3><p>Tower checks GitHub at launch and once a day. Homebrew installs can update from the panel. For a manual install, get the <a href="https://github.com/wilsonfaustino/tower/releases/latest">latest release</a>.</p></div>
         </div>
@@ -407,7 +419,7 @@ SOFTWARE.
         <div>
           <h2>Install Tower</h2>
           <p>Download the signed, Apple-notarized app and move it to Applications, or run both commands in Terminal.</p>
-          <a class="btn btn--primary" href="https://github.com/wilsonfaustino/tower/releases/download/v0.8.0/Tower-0.8.0.zip"><img loading="lazy" src="assets/icons/apple.svg" width="18" height="22" alt="">Download for Mac</a>
+          <a class="btn btn--primary" href="https://github.com/wilsonfaustino/tower/releases/download/v1.0.0/Tower-1.0.0.zip"><img loading="lazy" src="assets/icons/apple.svg" width="18" height="22" alt="">Download for Mac</a>
         </div>
         <div>
           <div class="terminal">

@@ -1,3 +1,5 @@
+import { startActivity } from "./activity.js";
+
 const byId = id => document.getElementById(id);
 
 // Both menus close on Escape, focus leaving, or a click elsewhere.
@@ -36,6 +38,7 @@ const showSettings = disclosure(byId("settings"), settings, open => {
 
 const cab = byId("cab");
 const panel = byId("panel");
+startActivity({ panel, closeSettings: () => showSettings(false) });
 cab.addEventListener("click", () => {
   panel.hidden = !panel.hidden;
   cab.setAttribute("aria-expanded", String(!panel.hidden));
