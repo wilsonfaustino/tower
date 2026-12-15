@@ -73,6 +73,7 @@ public struct GitHubClient: Sendable {
   private static let endpoint = URL(string: "https://api.github.com/graphql")!
   private static let failedCheckRunStates: Set<String> = ["FAILURE", "TIMED_OUT", "STARTUP_FAILURE"]
   private static let failedStatusContextStates: Set<String> = ["FAILURE", "ERROR"]
+  fileprivate static let passedCheckRunStates: Set<String> = ["SUCCESS", "NEUTRAL", "SKIPPED"]
   // A search page this small keeps each authored page below the GitHub edge timeout, which answers a heavier one with a 502.
   private static let authoredPageSize = 20
   // Caps the authored search at 200 pull requests, so a response that always sends a cursor cannot loop.
@@ -314,8 +315,9 @@ private let pullRequestFieldsFragment = """
     number title url isDraft updatedAt headRefName headRefOid additions deletions reviewDecision
     repository { name }
     author { __typename login }
-    commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 1) {
-      checkRunCountsByState { state count } statusContextCountsByState { state count } } } } } }
+    commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 100) {
+      totalCount checkRunCountsByState { state count } statusContextCountsByState { state count }
+      nodes { ... on CheckRun { databaseId name status conclusion checkSuite { workflowRun { workflow { name } } } } } } } } } }
     reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } ... on Team { combinedSlug } } } }
     reviews(first: 1) { totalCount }
     viewerLatestReview { state }
@@ -416,9 +418,44 @@ private struct PullRequestNode: Decodable {
     var contexts: Contexts
   }
   struct Contexts: Decodable {
+    var totalCount: Int?
     var checkRunCountsByState: [StateCount]?
     var statusContextCountsByState: [StateCount]?
+    var nodes: [CheckRun]?
+
+    // GitHub keeps every run of a check on the commit, so a rerun that passed leaves the old failed run in the rollup.
+    // Nil when the page did not hold every context.
+    var latestCheckRuns: [CheckRun]? {
+      guard let nodes, nodes.count >= totalCount ?? 0 else { return nil }
+      let runsByCheck = Dictionary(grouping: nodes.filter { $0.databaseId != nil }) {
+        [$0.checkSuite?.workflowRun?.workflow.name, $0.name]
+      }
+      return runsByCheck.values.compactMap { runs in runs.max { ($0.databaseId ?? 0) < ($1.databaseId ?? 0) } }
+    }
+
+    // Nil keeps GitHub's rollup state: no run was replaced, or a latest run or a status context did not pass.
+    var stateWithoutReplacedRuns: CheckState? {
+      guard let nodes, let latestCheckRuns, latestCheckRuns.count < nodes.filter({ $0.databaseId != nil }).count else {
+        return nil
+      }
+      let statusContextStates = Set((statusContextCountsByState ?? []).filter { $0.count > 0 }.map(\.state))
+      guard statusContextStates.isSubset(of: ["SUCCESS", "PENDING", "EXPECTED"]) else { return nil }
+      let finishedRuns = latestCheckRuns.filter { $0.status == "COMPLETED" }
+      guard finishedRuns.allSatisfy({ GitHubClient.passedCheckRunStates.contains($0.conclusion ?? "") }) else { return nil }
+      let isRunning = finishedRuns.count < latestCheckRuns.count || !statusContextStates.isSubset(of: ["SUCCESS"])
+      return isRunning ? .pending : .success
+    }
   }
+  // Status contexts in the same list decode with every field nil.
+  struct CheckRun: Decodable {
+    var databaseId: Int?
+    var name: String?
+    var status: String?
+    var conclusion: String?
+    var checkSuite: CheckSuite?
+  }
+  struct CheckSuite: Decodable { var workflowRun: WorkflowRun? }
+  struct WorkflowRun: Decodable { var workflow: Name }
   struct ReviewRequests: Decodable { var nodes: [ReviewRequest] }
   struct ReviewRequest: Decodable { var requestedReviewer: Reviewer? }
   struct Reviewer: Decodable {
@@ -472,7 +509,9 @@ private struct PullRequestNode: Decodable {
   func pullRequest(viewerLogin: String) -> PullRequest? {
     guard let number, let title, let url, let updatedAt, let repository else { return nil }
     let rollup = commits?.nodes.last?.commit.statusCheckRollup
-    let failedCheckRuns = (rollup?.contexts.checkRunCountsByState ?? [])
+    let failedCheckRuns =
+      rollup?.contexts.latestCheckRuns?.filter { GitHubClient.isFailedCheckRunState($0.conclusion ?? "") }.count
+      ?? (rollup?.contexts.checkRunCountsByState ?? [])
       .filter { GitHubClient.isFailedCheckRunState($0.state) }.reduce(0) { $0 + $1.count }
     let failedStatusContexts = (rollup?.contexts.statusContextCountsByState ?? [])
       .filter { GitHubClient.isFailedStatusContextState($0.state) }.reduce(0) { $0 + $1.count }
@@ -490,7 +529,7 @@ private struct PullRequestNode: Decodable {
       repository: repository.name, number: number, title: title, url: url,
       author: author?.login ?? "ghost", authorIsBot: author?.typename == "Bot", isDraft: isDraft ?? false, updatedAt: updatedAt,
       headBranch: headRefName ?? "", reviewDecision: reviewDecision,
-      checkState: rollup.flatMap { CheckState(rawValue: $0.state) },
+      checkState: rollup.flatMap { $0.contexts.stateWithoutReplacedRuns ?? CheckState(rawValue: $0.state) },
       failedCheckCount: failedCheckRuns + failedStatusContexts,
       additions: additions ?? 0, deletions: deletions ?? 0,
       requestedReviewerLogins: reviewers.compactMap(\.login), requestedTeamSlugs: reviewers.compactMap(\.combinedSlug),
