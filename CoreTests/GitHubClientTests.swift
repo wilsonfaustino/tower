@@ -90,6 +90,43 @@ private func authoredPage(_ fixtureData: Data, hasNextPage: Bool, endCursor: Str
   return try JSONSerialization.data(withJSONObject: page)
 }
 
+private func checkRun(_ databaseId: Int, _ name: String, conclusion: String?, workflow: String? = "PR title") -> [String: Any] {
+  [
+    "databaseId": databaseId, "name": name, "status": conclusion == nil ? "IN_PROGRESS" : "COMPLETED",
+    "conclusion": conclusion.map { $0 as Any } ?? NSNull(),
+    "checkSuite": ["workflowRun": workflow.map { ["workflow": ["name": $0]] as Any } ?? NSNull()],
+  ]
+}
+
+// Replaces the first authored pull request's rollup with one that lists every context.
+private func firstAuthoredPullRequest(rollupState: String, contexts: [[String: Any]]) async throws -> PullRequest {
+  var page = try #require(try JSONSerialization.jsonObject(with: fixture("github-search.json")) as? [String: Any])
+  var pageData = try #require(page["data"] as? [String: Any])
+  var authored = try #require(pageData["authored"] as? [String: Any])
+  var nodes = try #require(authored["nodes"] as? [[String: Any]])
+  let countsByState = Dictionary(grouping: contexts) { ($0["conclusion"] as? String) ?? "IN_PROGRESS" }
+    .map { ["state": $0.key, "count": $0.value.count] }
+  nodes[0]["commits"] = [
+    "nodes": [[
+      "commit": [
+        "statusCheckRollup": [
+          "state": rollupState,
+          "contexts": [
+            "totalCount": contexts.count, "checkRunCountsByState": countsByState, "statusContextCountsByState": [],
+            "nodes": contexts,
+          ],
+        ]
+      ]
+    ]]
+  ]
+  authored["nodes"] = nodes
+  pageData["authored"] = authored
+  page["data"] = pageData
+  let body = try JSONSerialization.data(withJSONObject: page)
+  let snapshot = try await client(transport: StubTransport { _ in (body, 200) }).fetch(now: now)
+  return try #require(snapshot.authoredPullRequests.first)
+}
+
 private func client(token: Result<String, SourceFailure> = .success("secret-token"), transport: StubTransport) -> GitHubClient {
   GitHubClient(tokenProvider: StubTokenProvider(result: token), transport: transport)
 }
@@ -142,6 +179,42 @@ struct GitHubClientTests {
     #expect(snapshot.reviewRequests[2].authorIsBot == true)
     #expect(snapshot.reviewRequests[2].headCommitId == "9f2c4e1a7b3d5f60e8c1a2b4d6f8e0a1c3e5b7d9")
     #expect(snapshot.reviewRequests[1].headCommitId == nil)
+  }
+
+  // A title edit reruns a pull_request_target check on the same commit, and GitHub keeps the old failed run in the rollup.
+  @Test func aRerunThatPassedClearsTheEarlierFailureOfTheSameCheck() async throws {
+    let pullRequest = try await firstAuthoredPullRequest(
+      rollupState: "FAILURE",
+      contexts: [
+        checkRun(22422, "Validate PR title", conclusion: "FAILURE"),
+        checkRun(22425, "Validate PR title", conclusion: "SUCCESS"),
+        checkRun(9001, "trunk-based", conclusion: "SUCCESS", workflow: nil),
+      ])
+    #expect(pullRequest.checkState == .success)
+    #expect(pullRequest.failedCheckCount == 0)
+  }
+
+  @Test func aRerunThatIsStillRunningTurnsTheEarlierFailureIntoPending() async throws {
+    let pullRequest = try await firstAuthoredPullRequest(
+      rollupState: "FAILURE",
+      contexts: [
+        checkRun(22422, "Validate PR title", conclusion: "FAILURE"),
+        checkRun(22425, "Validate PR title", conclusion: nil),
+      ])
+    #expect(pullRequest.checkState == .pending)
+    #expect(pullRequest.failedCheckCount == 0)
+  }
+
+  @Test func aRerunThatFailedKeepsTheCheckFailing() async throws {
+    let pullRequest = try await firstAuthoredPullRequest(
+      rollupState: "FAILURE",
+      contexts: [
+        checkRun(22422, "Validate PR title", conclusion: "SUCCESS"),
+        checkRun(22425, "Validate PR title", conclusion: "FAILURE"),
+        checkRun(22426, "Validate PR title", conclusion: "FAILURE", workflow: "Another workflow"),
+      ])
+    #expect(pullRequest.checkState == .failure)
+    #expect(pullRequest.failedCheckCount == 2)
   }
 
   @Test func sendsBearerTokenToGraphQLEndpoint() async throws {
