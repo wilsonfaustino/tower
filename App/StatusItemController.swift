@@ -190,7 +190,8 @@ import SwiftUI
   }
 
   func closePanel() {
-    guard panel.isVisible else { return }
+    // The PNG save sheet takes key status. Keep the panel and its edited highlights until it returns.
+    guard panel.isVisible, panel.attachedSheet == nil else { return }
     panel.orderOut(nil)
     panel.contentViewController = nil
     statusItem.button?.highlight(false)
@@ -283,7 +284,7 @@ enum PanelKeyChangeAction {
 
 // Runs after key status settles. resignedChildIsVisible is nil when the panel itself resigned key,
 // otherwise it tells whether the child window (a row popover) is still on screen.
-func panelKeyChangeAction(newKeyWindow: NSWindow?, panel: NSWindow, resignedChildIsVisible: Bool?)
+@MainActor func panelKeyChangeAction(newKeyWindow: NSWindow?, panel: NSWindow, resignedChildIsVisible: Bool?)
   -> PanelKeyChangeAction
 {
   if let newKeyWindow, newKeyWindow === panel || newKeyWindow.parent === panel { return .keepOpen }

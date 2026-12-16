@@ -45,7 +45,7 @@ struct PanelView: View {
       switch mode {
       case .queue:
         queueBody
-      case .activity, .recap:
+      case .activity, .recap, .recapImage, .highlights:
         ActivityView(
           store: store.activity, mode: $mode, period: $activityPeriod, metric: $activityMetric,
           open: { url in

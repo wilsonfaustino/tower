@@ -34,6 +34,8 @@ The panel has six sections in a fixed urgency order. Tower hides a section that 
 | Watch | Your running CircleCI pipelines that have no PR. Pipelines on hold for approval are urgent. |
 | Waiting | Your other open PRs: drafts, and PRs that wait for review. PRs with changes requested are urgent. Merged PRs leave the list. A repo with 3 or more units of work (one PR, or one stack of PRs) collapses into one row per repo. |
 
+Open **Activity** to see totals for today, 7 days or 30 days. In **Recap**, **Copy** puts the full text and references on the clipboard. **Image** previews a PNG with dates and totals. Choose up to three highlights and edit their wording before copying or saving the image. These edits last while the panel is open and leave the text recap unchanged.
+
 The menu bar icon changes shape, not color: a beacon and a count for urgent items, a filled cab and a count for items to fix.
 
 Tower refreshes every 5 minutes, and every 2 minutes when all sources are offline. It keeps the last good result of each source on disk, so it shows stale data instead of an empty panel when a source fails.

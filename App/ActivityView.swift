@@ -9,6 +9,7 @@ struct ActivityView: View {
   @Binding var metric: ActivityMetric
   let open: (URL) -> Void
   @State private var bucketIndex: Int?
+  @State private var highlights: [ActivityPeriod: RecapHighlights] = [:]
   @State private var hasCopied = false
   @State private var copyResetTask: Task<Void, Never>?
   @FocusState private var isFocused: Bool
@@ -20,14 +21,18 @@ struct ActivityView: View {
       let snapshot = store.snapshot ?? ActivitySnapshot(events: [])
       let report = activityReport(
         snapshot, period: period, metric: metric, bucketIndex: bucketIndex, now: context.date, calendar: .current)
-      let recap = recapText(snapshot, period: period, now: context.date, calendar: .current)
+      let recap = mode == .recap ? recapText(snapshot, period: period, now: context.date, calendar: .current) : ""
       VStack(alignment: .leading, spacing: 0) {
-        header(recap: recap)
-        periodRow(range: report.currentRange)
+        if mode != .highlights {
+          header(recap: recap)
+          periodRow(range: report.currentRange)
+        }
         if store.snapshot == nil {
           ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if mode == .recap {
           recapBody(recap)
+        } else if mode == .recapImage || mode == .highlights {
+          imageBody(report, snapshot: snapshot)
         } else {
           dashboard(report, snapshot: snapshot)
         }
@@ -40,8 +45,8 @@ struct ActivityView: View {
     .focusable()
     .focusEffectDisabled()
     .focused($isFocused)
-    // The queue view held focus until this view replaced it, so focus moves here once the new view is in place.
-    .onAppear { Task { @MainActor in isFocused = true } }
+    // Reclaim focus from the queue or a highlight text field after switching screens.
+    .onChange(of: mode, initial: true) { Task { @MainActor in isFocused = true } }
     .onChange(of: period) { bucketIndex = nil }
     .onChange(of: metric) { bucketIndex = nil }
     .onKeyPress(.escape) {
@@ -50,18 +55,34 @@ struct ActivityView: View {
     }
   }
 
+  @ViewBuilder private func imageBody(_ report: ActivityReport, snapshot: ActivitySnapshot) -> some View {
+    let work = recapWork(snapshot, in: report.interval)
+    let selection = highlights[period] ?? RecapHighlights()
+    if mode == .highlights {
+      RecapHighlightsView(work: work, draft: selection, cancel: { mode = .recapImage }) { draft in
+        highlights[period] = draft
+        mode = .recapImage
+      }
+    } else {
+      RecapImageView(recap: RecapImage(report: report, snapshot: snapshot, highlights: selection.lines(in: work))) {
+        mode = .highlights
+      }
+    }
+  }
+
   private func header(recap: String) -> some View {
     ZStack {
-      Text(mode == .recap ? "Recap" : "Activity").font(Theme.Fonts.panelTitle).foregroundStyle(Theme.textPrimary)
+      Text(mode.title).font(Theme.Fonts.panelTitle).foregroundStyle(Theme.textPrimary)
       HStack {
-        Button {
-          mode = mode == .recap ? .activity : .queue
-        } label: {
-          Label(mode == .recap ? "Activity" : "Queue", image: PanelSymbol.back.rawValue)
+        Button { mode = mode.back } label: {
+          Label(mode.back.title, image: PanelSymbol.back.rawValue)
         }
-        .help(mode == .recap ? "Back to Activity" : "Back to the queue")
+        .help("Back to \(mode.back.title)")
         Spacer()
         if mode == .recap {
+          Button { mode = .recapImage } label: { Label("Image", systemImage: "photo") }
+            .disabled(store.snapshot == nil)
+            .help("Preview a shareable image of this period")
           Button {
             copy(recap)
           } label: {
@@ -69,7 +90,7 @@ struct ActivityView: View {
           }
           .disabled(store.snapshot == nil)
           .help("Copy the recap as plain text")
-        } else {
+        } else if mode == .activity {
           Button { mode = .recap } label: { Label("Recap", image: PanelSymbol.recap.rawValue) }
             .help("Show a text recap of this period")
         }

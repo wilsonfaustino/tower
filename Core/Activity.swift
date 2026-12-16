@@ -13,6 +13,15 @@ public enum ActivityMetric: Int, CaseIterable, Sendable {
     }
   }
 
+  public var singularLabel: String {
+    switch self {
+    case .merged: "PR merged"
+    case .opened: "PR opened"
+    case .reviewed: "PR reviewed"
+    case .ticketsDone: "Ticket done"
+    }
+  }
+
   public var listTitle: String {
     switch self {
     case .merged: "Merged PRs"
@@ -26,13 +35,8 @@ public enum ActivityMetric: Int, CaseIterable, Sendable {
 
   // "1 PR merged", "3 tickets done".
   public func phrase(count: Int) -> String {
-    let isOne = count == 1
-    switch self {
-    case .merged: return "\(count) \(isOne ? "PR" : "PRs") merged"
-    case .opened: return "\(count) \(isOne ? "PR" : "PRs") opened"
-    case .reviewed: return "\(count) \(isOne ? "PR" : "PRs") reviewed"
-    case .ticketsDone: return "\(count) \(isOne ? "ticket" : "tickets") done"
-    }
+    let noun = count == 1 ? singularLabel : label
+    return "\(count) \(self == .ticketsDone ? noun.lowercased() : noun)"
   }
 
   // The words after the count, for "No PRs merged in this interval."
@@ -180,6 +184,7 @@ public struct ActivityReport: Equatable, Sendable {
     public var id: String { event.id }
   }
 
+  public var interval: DateInterval
   public var bars: [Bar]
   public var currentRange: String
   public var previousRange: String
@@ -221,8 +226,28 @@ public func activityReport(
       ? nil : activityEvents(snapshot.events, metric: eachMetric, in: window.current).count
   }
   return ActivityReport(
-    bars: bars, currentRange: window.currentRange, previousRange: window.previousRange, currentTotal: current.count,
+    interval: window.current, bars: bars, currentRange: window.currentRange, previousRange: window.previousRange, currentTotal: current.count,
     previousTotal: previous.count, items: items, totals: totals, bucketIndex: selectedBucket == nil ? nil : bucketIndex)
+}
+
+// Both recap formats group linked tickets under their merged PR. Image highlights use just the event.
+public struct RecapWork: Identifiable, Sendable {
+  public let event: ActivityEvent
+  public let linkedReferences: [String]
+  public var id: String { event.id }
+}
+
+public func recapWork(_ snapshot: ActivitySnapshot, in interval: DateInterval) -> [RecapWork] {
+  let merged = activityEvents(snapshot.events, metric: .merged, in: interval)
+  let tickets = activityEvents(snapshot.events, metric: .ticketsDone, in: interval)
+  var linkedTicketIds: Set<String> = []
+  var work = merged.map { pullRequest in
+    let linked = linkedTickets(of: pullRequest, in: tickets)
+    linkedTicketIds.formUnion(linked.map(\.id))
+    return RecapWork(event: pullRequest, linkedReferences: linked.map(\.reference))
+  }
+  work += tickets.filter { !linkedTicketIds.contains($0.id) }.map { RecapWork(event: $0, linkedReferences: []) }
+  return work.sorted { $0.event.date > $1.event.date }
 }
 
 // The plain text Recap shows and Copy puts on the pasteboard. A merged PR and its tickets make one line.
@@ -236,15 +261,7 @@ public func recapText(_ snapshot: ActivitySnapshot, period: ActivityPeriod, now:
     case .unavailable: return "\(metric.label): unavailable"
     }
   }
-  let merged = activityEvents(snapshot.events, metric: .merged, in: window.current)
-  let tickets = activityEvents(snapshot.events, metric: .ticketsDone, in: window.current)
-  var linkedTicketIds: Set<String> = []
-  var work: [(date: Date, text: String)] = merged.map { pullRequest in
-    let linked = linkedTickets(of: pullRequest, in: tickets)
-    linkedTicketIds.formUnion(linked.map(\.id))
-    return (pullRequest.date, "\(pullRequest.title) (\(([pullRequest.reference] + linked.map(\.reference)).joined(separator: ", ")))")
-  }
-  work += tickets.filter { !linkedTicketIds.contains($0.id) }.map { ($0.date, "\($0.title) (\($0.reference))") }
+  let work = recapWork(snapshot, in: window.current)
   var lines = [
     "\(window.currentRange) · My activity",
     "\(countText(.merged)) · \(countText(.opened))",
@@ -255,7 +272,10 @@ public func recapText(_ snapshot: ActivitySnapshot, period: ActivityPeriod, now:
   // With results missing, an empty list says nothing about the period.
   let isWorkComplete = [ActivityMetric.merged, .ticketsDone].allSatisfy { snapshot.status(of: $0) == .complete }
   let emptyText = isWorkComplete ? "No completed work in this period." : "No completed work loaded."
-  lines += work.isEmpty ? [emptyText] : work.sorted { $0.date > $1.date }.map { "• \($0.text)" }
+  lines += work.isEmpty ? [emptyText] : work.map { item in
+    let references = [item.event.reference] + item.linkedReferences
+    return "• \(item.event.title) (\(references.joined(separator: ", ")))"
+  }
   let notes = [ActivitySource.github, .jira].compactMap { source -> String? in
     let leftOut = source == .github ? "pull requests" : "tickets"
     switch snapshot.failures[source] {
