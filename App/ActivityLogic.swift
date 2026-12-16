@@ -1,18 +1,33 @@
 import AppKit
 import Core
 
-// The panel shows the queue, the Activity dashboard, or the Recap of the Activity period.
 enum PanelMode {
-  case queue, activity, recap
+  case queue, activity, recap, recapImage, highlights
+
+  var title: String {
+    switch self {
+    case .queue: "Queue"
+    case .activity: "Activity"
+    case .recap: "Recap"
+    case .recapImage: "Share image"
+    case .highlights: "Highlights"
+    }
+  }
+
+  var back: PanelMode {
+    switch self {
+    case .queue, .activity: .queue
+    case .recap: .activity
+    case .recapImage: .recap
+    case .highlights: .recapImage
+    }
+  }
 }
 
 // Esc clears the bucket filter first, then goes back one screen. On the queue it keeps its queue meaning.
 func escapeOutcome(mode: PanelMode, bucketIndex: Int?) -> (mode: PanelMode, bucketIndex: Int?) {
-  switch mode {
-  case .queue: (.queue, bucketIndex)
-  case .activity: bucketIndex == nil ? (.queue, nil) : (.activity, nil)
-  case .recap: (.activity, bucketIndex)
-  }
+  if mode == .activity, bucketIndex != nil { return (.activity, nil) }
+  return (mode.back, bucketIndex)
 }
 
 // The chart's top line and the step between grid lines: about four lines, at least 2 high.
