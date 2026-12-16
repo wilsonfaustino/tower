@@ -145,12 +145,3 @@ private struct ImpactCard: View {
     .environment(\.layoutDirection, .leftToRight)
   }
 }
-
-func recapPNG(_ image: CGImage) -> Data? {
-  NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
-}
-
-func copyRecapPNG(_ data: Data, to pasteboard: NSPasteboard) -> Bool {
-  pasteboard.clearContents()
-  return pasteboard.setData(data, forType: .png)
-}

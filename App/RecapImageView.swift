@@ -6,14 +6,12 @@ import UniformTypeIdentifiers
 struct RecapImageView: View {
   let recap: RecapImage
   let chooseHighlights: () -> Void
-  @State private var preview: CGImage?
-  @State private var feedback: String?
-  @State private var feedbackReset: Task<Void, Never>?
+  @State private var export = RecapImageExport()
 
   var body: some View {
     VStack(spacing: Theme.Spacing.m) {
       Group {
-        if let preview {
+        if let preview = export.preview {
           Image(decorative: preview, scale: 1)
             .resizable().interpolation(.high).scaledToFit()
             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.banner))
@@ -41,66 +39,45 @@ struct RecapImageView: View {
         }
         .buttonStyle(.plain)
         Label(
-          feedback ?? (recap.highlights.isEmpty ? "Only dates and totals are included." : "Check highlights for private details before sharing."),
-          systemImage: feedback == nil ? "lock" : "info.circle")
+          export.feedback ?? (recap.highlights.isEmpty ? "Only dates and totals are included." : "Check highlights for private details before sharing."),
+          systemImage: export.feedback == nil ? "lock" : "info.circle")
           .font(Theme.Fonts.rowMeta).foregroundStyle(Theme.textSecondary)
       }
       Divider()
       HStack(spacing: Theme.Spacing.m) {
-        Button { export(save: true) } label: {
+        Button { presentSavePanel() } label: {
           Label("Save PNG…", systemImage: "square.and.arrow.down").frame(maxWidth: .infinity)
         }
         .buttonStyle(.bordered)
-        Button { export(save: false) } label: {
+        Button { export.copy(to: .general) } label: {
           Label("Copy Image", image: PanelSymbol.copy.rawValue).frame(maxWidth: .infinity)
         }
         .buttonStyle(.borderedProminent)
       }
       .controlSize(.large)
-      .disabled(preview == nil)
+      .disabled(export.preview == nil)
     }
-    .onChange(of: recap, initial: true) {
-      feedback = nil
-      preview = recap.render()
-    }
-    .onDisappear { feedbackReset?.cancel() }
+    .onChange(of: recap, initial: true) { export.update(recap) }
+    .onDisappear { export.clearFeedback() }
   }
 
-  private func export(save: Bool) {
-    guard let preview, let data = recapPNG(preview) else {
-      showFeedback("Couldn’t create the PNG.")
-      return
-    }
-    if !save {
-      showFeedback(copyRecapPNG(data, to: .general) ? "Image copied." : "Couldn’t copy the image.")
-      return
-    }
+  private func presentSavePanel() {
     guard let window = NSApp.keyWindow else {
-      showFeedback("Couldn’t open the save dialog.")
+      export.showFeedback("Couldn’t open the save dialog.")
       return
     }
-    let panel = NSSavePanel()
-    panel.allowedContentTypes = [.png]
-    panel.nameFieldStringValue = "Tower Impact.png"
-    panel.canCreateDirectories = true
-    panel.beginSheetModal(for: window) { response in
-      guard response == .OK, let url = panel.url else { return }
+    Task {
       do {
-        try data.write(to: url, options: .atomic)
-        showFeedback("Image saved.")
+        try await export.save {
+          let panel = NSSavePanel()
+          panel.allowedContentTypes = [.png]
+          panel.nameFieldStringValue = "Tower Impact.png"
+          panel.canCreateDirectories = true
+          return await panel.beginSheetModal(for: window) == .OK ? panel.url : nil
+        }
       } catch {
-        NSAlert(error: error).beginSheetModal(for: window)
+        NSAlert(error: error).beginSheetModal(for: window, completionHandler: nil)
       }
-    }
-  }
-
-  private func showFeedback(_ message: String) {
-    feedback = message
-    AccessibilityNotification.Announcement(message).post()
-    feedbackReset?.cancel()
-    feedbackReset = Task {
-      guard (try? await Task.sleep(for: .seconds(3))) != nil else { return }
-      feedback = nil
     }
   }
 }

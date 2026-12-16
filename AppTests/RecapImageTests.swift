@@ -78,17 +78,75 @@ struct RecapImageTests {
     let snapshot = ActivitySnapshot(events: [])
     let lines = Array(["One", "Two", "Three"].prefix(count))
     let recap = RecapImage(report: report(snapshot), snapshot: snapshot, highlights: lines)
-    let image = try #require(recap.render())
-    let data = try #require(recapPNG(image))
+    let export = RecapImageExport()
+    export.update(recap)
     let pasteboard = NSPasteboard(name: NSPasteboard.Name("TowerTests-\(UUID().uuidString)"))
     defer { pasteboard.releaseGlobally() }
     writeRecap("Private text", to: pasteboard)
-    #expect(copyRecapPNG(data, to: pasteboard))
+    export.copy(to: pasteboard)
+    #expect(export.feedback == "Image copied.")
     #expect(pasteboard.string(forType: .string) == nil)
-    #expect(pasteboard.data(forType: .png) == data)
+    let data = try #require(pasteboard.data(forType: .png))
     let png = try #require(NSBitmapImageRep(data: data))
     #expect(png.pixelsWide == 1200)
     #expect(png.pixelsHigh == (count == 0 ? 640 : 750 + count * 70))
+  }
+
+  @MainActor @Test func saveUsesThePreviewFromBeforeTheSheetOpened() async throws {
+    let snapshot = ActivitySnapshot(events: [])
+    let report = report(snapshot)
+    let export = RecapImageExport()
+    export.update(RecapImage(report: report, snapshot: snapshot, highlights: ["Ship it"]))
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).png")
+    defer { try? FileManager.default.removeItem(at: url) }
+    try await export.save {
+      export.update(RecapImage(report: report, snapshot: snapshot, highlights: []))
+      return url
+    }
+    let saved = try #require(NSBitmapImageRep(data: Data(contentsOf: url)))
+    #expect(saved.pixelsHigh == 820)
+    #expect(export.preview?.height == 640)
+    #expect(export.feedback == "Image saved.")
+    export.clearFeedback()
+    #expect(export.feedback == nil)
+  }
+
+  @MainActor @Test func cancelledAndFailedSavesDoNotReportSuccess() async throws {
+    let snapshot = ActivitySnapshot(events: [])
+    let export = RecapImageExport()
+    export.update(RecapImage(report: report(snapshot), snapshot: snapshot, highlights: []))
+    try await export.save { nil }
+    #expect(export.feedback == nil)
+    let missingDirectory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    await #expect(throws: CocoaError.self) {
+      try await export.save { missingDirectory.appendingPathComponent("recap.png") }
+    }
+    #expect(export.feedback == nil)
+  }
+
+  @MainActor @Test func missingPreviewKeepsTheClipboardAndSkipsTheSaveDialog() async throws {
+    let export = RecapImageExport()
+    let pasteboard = NSPasteboard(name: NSPasteboard.Name("TowerTests-\(UUID().uuidString)"))
+    defer { pasteboard.releaseGlobally() }
+    writeRecap("Original", to: pasteboard)
+    export.copy(to: pasteboard)
+    #expect(pasteboard.string(forType: .string) == "Original")
+    #expect(export.feedback == "Couldn’t create the PNG.")
+    try await export.save {
+      Issue.record("A missing preview should not open the save sheet")
+      return nil
+    }
+    let snapshot = ActivitySnapshot(events: [])
+    export.update(RecapImage(report: report(snapshot), snapshot: snapshot, highlights: []))
+    #expect(export.feedback == nil)
+  }
+
+  @Test func backButtonsFollowTheRecapHierarchy() {
+    #expect(PanelMode.highlights.title == "Highlights")
+    #expect(PanelMode.highlights.back.title == "Share image")
+    #expect(PanelMode.recapImage.back.title == "Recap")
+    #expect(PanelMode.recap.back.title == "Activity")
+    #expect(PanelMode.activity.back.title == "Queue")
   }
 
   @Test func escapePreservesTheActivityFilterOnBothNewScreens() {
