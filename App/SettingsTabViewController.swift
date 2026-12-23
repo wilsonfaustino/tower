@@ -35,13 +35,16 @@ enum SettingsTab: Hashable, CaseIterable {
 // The Settings tabs as a toolbar, as in Copilot Runway. NSTabViewController does not animate the window to a new
 // preferredContentSize, so this controller sets the window frame itself from the measured height of each tab.
 @MainActor final class SettingsTabViewController: NSTabViewController {
+  private let reduceMotion: () -> Bool
   private let didSelectTab: (SettingsTab) -> Void
   private var contentSizes: [SettingsTab: CGSize] = [:]
 
   init(
     store: QueueStore, updateChecker: UpdateChecker, globalHotKey: GlobalHotKey, initialTab: SettingsTab,
+    reduceMotion: @escaping () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion },
     didSelectTab: @escaping (SettingsTab) -> Void
   ) {
+    self.reduceMotion = reduceMotion
     self.didSelectTab = didSelectTab
     super.init(nibName: nil, bundle: nil)
     tabStyle = .toolbar
@@ -90,8 +93,7 @@ enum SettingsTab: Hashable, CaseIterable {
       let fade = CABasicAnimation(keyPath: "opacity")
       fade.fromValue = 0
       fade.toValue = 1
-      fade.duration = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        ? Theme.Motion.reducedFadeDuration : Theme.Motion.duration
+      fade.duration = reduceMotion() ? Theme.Motion.reducedFadeDuration : Theme.Motion.duration
       fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
       layer.add(fade, forKey: "tabFade")
     }
@@ -133,7 +135,7 @@ enum SettingsTab: Hashable, CaseIterable {
     if let visibleFrame, frame.minY < visibleFrame.minY {
       frame.origin.y = visibleFrame.minY
     }
-    guard window.isVisible, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+    guard window.isVisible, !reduceMotion() else {
       window.setFrame(frame, display: true)
       return
     }

@@ -44,11 +44,11 @@ import Testing
     windowController.window?.close()
   }
 
-  @Test(.enabled(if: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, "Reduce Motion makes resizing synchronous"))
-  func switchingBackBeforeTheFirstResizeFrameKeepsTheOriginalSize() async throws {
+  @Test(arguments: [false, true])
+  func switchingBackKeepsTheOriginalSizeAndFade(reduceMotion: Bool) async throws {
     let controller = SettingsTabViewController(
       store: makeSettingsStore(), updateChecker: makeOfflineUpdateChecker(), globalHotKey: GlobalHotKey(),
-      initialTab: .general
+      initialTab: .general, reduceMotion: { reduceMotion }
     ) { _ in }
     let settings = SettingsWindowController { controller }
     settings.show()
@@ -61,7 +61,9 @@ import Testing
     let original = try await settledFrame(of: window, differentFrom: general.height)
 
     controller.select(.general)
+    if reduceMotion { #expect(window.frame.height == general.height) }
     let fade = try #require(controller.tabView.layer?.animation(forKey: "tabFade"))
+    #expect(fade.duration == (reduceMotion ? Theme.Motion.reducedFadeDuration : Theme.Motion.duration))
     controller.select(.shortcuts)
     #expect(controller.tabView.layer?.animation(forKey: "tabFade") === fade)
     // The frame still matches immediately after selection. Give any stale resize time to run.
