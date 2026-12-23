@@ -1,7 +1,8 @@
 import AppKit
 import Core
 
-enum PanelMode {
+// The case order is the navigation depth, used for forward and back transitions.
+enum PanelMode: Int {
   case queue, activity, recap, recapImage, highlights
 
   var title: String {

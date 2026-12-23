@@ -265,6 +265,11 @@ private func isSearch(_ body: String) -> Bool { body.contains("searchQuery") }
 }
 
 struct ActivityPanelLogicTests {
+  @Test(arguments: [PanelMode.activity, .recap, .recapImage, .highlights])
+  func backMovesTowardTheQueue(mode: PanelMode) {
+    #expect(mode.back.rawValue < mode.rawValue)
+  }
+
   @Test func escapeClearsTheBucketBeforeLeavingActivity() {
     #expect(escapeOutcome(mode: .activity, bucketIndex: 3) == (.activity, nil))
     #expect(escapeOutcome(mode: .activity, bucketIndex: nil) == (.queue, nil))

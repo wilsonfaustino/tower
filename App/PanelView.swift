@@ -2,6 +2,28 @@ import AppKit
 import Core
 import SwiftUI
 
+// Animate only the incoming content. The outgoing screen can release keyboard focus,
+// event monitors and its contribution to the panel's measured height immediately.
+private struct PanelTransition: ViewModifier {
+  let page: Int
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var goingBack = false
+
+  func body(content: Content) -> some View {
+    let distance = reduceMotion ? 0 : (goingBack ? -Theme.Spacing.m : Theme.Spacing.m)
+    return content
+      .keyframeAnimator(initialValue: 0.0, trigger: page) { view, remaining in
+        view.offset(x: distance * remaining).opacity(1 - remaining)
+      } keyframes: { remaining in
+        // Keep the current opacity when a second switch interrupts the fade.
+        let duration = reduceMotion ? Theme.Motion.reducedFadeDuration : Theme.Motion.duration
+        MoveKeyframe(remaining > 0 ? remaining : 1)
+        LinearKeyframe(0, duration: duration, timingCurve: .easeOut)
+      }
+      .onChange(of: page) { previous, current in goingBack = current < previous }
+  }
+}
+
 struct PanelView: View {
   let store: QueueStore
   let updateChecker: UpdateChecker
@@ -41,7 +63,7 @@ struct PanelView: View {
 
   // The queue key handlers sit on the queue view, so they do nothing while Activity or Recap shows.
   var body: some View {
-    Group {
+    VStack(spacing: 0) {
       switch mode {
       case .queue:
         queueBody
@@ -54,6 +76,7 @@ struct PanelView: View {
           })
       }
     }
+    .modifier(PanelTransition(page: mode.rawValue))
     // The panel may open without activating the app, so the activation refresh can miss the Reconnect return.
     .onAppear {
       if store.hasAuthenticationFailure { Task { await store.refresh() } }
@@ -74,6 +97,7 @@ struct PanelView: View {
       ScrollViewReader { proxy in
         ScrollView {
           content
+            .modifier(PanelTransition(page: selectedTab == .waiting ? 1 : 0))
             .padding(Theme.Spacing.s)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
             .background(OverlayScroller())

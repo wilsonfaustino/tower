@@ -100,6 +100,7 @@ struct QueueRowView: View {
           .font(.system(size: Theme.Metrics.disclosureSize, weight: .semibold))
           .foregroundStyle(isSelected ? Theme.selectionText : Theme.textSecondary)
           .rotationEffect(.degrees(isExpanded ? 90 : 0))
+          .animation(reduceMotion ? nil : .easeOut(duration: Theme.Motion.duration), value: isExpanded)
           // Custom symbols do not mirror by themselves. Flipping after the rotation keeps the expanded caret pointing down.
           .flipsForRightToLeftLayoutDirection(true)
           .accessibilityHidden(true)
