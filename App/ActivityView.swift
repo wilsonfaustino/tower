@@ -13,6 +13,7 @@ struct ActivityView: View {
   @State private var hasCopied = false
   @State private var copyResetTask: Task<Void, Never>?
   @FocusState private var isFocused: Bool
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private static let plotHeight: CGFloat = 96
 
@@ -267,6 +268,7 @@ struct ActivityView: View {
     UnevenRoundedRectangle(topLeadingRadius: 3, topTrailingRadius: 3)
       .fill(fill)
       .frame(width: 12, height: max(Self.plotHeight * CGFloat(count) / CGFloat(top), 0))
+      .animation(reduceMotion ? nil : .easeOut(duration: Theme.Motion.duration), value: metric)
   }
 
   @ViewBuilder private func itemList(_ report: ActivityReport, status: ActivitySourceStatus) -> some View {

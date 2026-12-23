@@ -4,6 +4,11 @@ import SwiftUI
 
 // Tokens from the design canvas, board "1 · Design tokens". Color only means urgency.
 enum Theme {
+  enum Motion {
+    static let duration: TimeInterval = 0.18
+    static let reducedFadeDuration: TimeInterval = 0.1
+  }
+
   enum Spacing {
     static let xxs: CGFloat = 2
     static let xs: CGFloat = 4

@@ -45,6 +45,8 @@ enum SettingsTab: Hashable, CaseIterable {
     self.didSelectTab = didSelectTab
     super.init(nibName: nil, bundle: nil)
     tabStyle = .toolbar
+    // Remove the outgoing tab immediately so its onDisappear can save edits even on a quick switch back.
+    transitionOptions = [.allowUserInteraction]
     // The window keeps the title "Tower Settings" for every tab.
     canPropagateSelectedChildViewControllerTitle = false
     addTab(.general, content: SettingsGeneralTab())
@@ -71,7 +73,7 @@ enum SettingsTab: Hashable, CaseIterable {
 
   override func viewDidAppear() {
     super.viewDidAppear()
-    fitWindowToSelectedTab()
+    if let selectedTab { fitWindow(to: selectedTab) }
   }
 
   override func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
@@ -80,8 +82,19 @@ enum SettingsTab: Hashable, CaseIterable {
     guard let tabViewItem else { return }
     let tabIndex = tabView.indexOfTabViewItem(tabViewItem)
     guard SettingsTab.allCases.indices.contains(tabIndex) else { return }
-    didSelectTab(SettingsTab.allCases[tabIndex])
-    fitWindowToSelectedTab()
+    let tab = SettingsTab.allCases[tabIndex]
+    didSelectTab(tab)
+    fitWindow(to: tab)
+    // The tab view outlives its contents. A quick second switch can finish the same fade.
+    if view.window?.isVisible == true, let layer = tabView.layer, layer.animation(forKey: "tabFade") == nil {
+      let fade = CABasicAnimation(keyPath: "opacity")
+      fade.fromValue = 0
+      fade.toValue = 1
+      fade.duration = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        ? Theme.Motion.reducedFadeDuration : Theme.Motion.duration
+      fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+      layer.add(fade, forKey: "tabFade")
+    }
   }
 
   private func addTab(_ tab: SettingsTab, content: some View) {
@@ -93,7 +106,7 @@ enum SettingsTab: Hashable, CaseIterable {
           guard let self else { return }
           contentSizes[tab] = contentSize
           if selectedTab == tab {
-            fitWindowToSelectedTab()
+            fitWindow(to: tab)
           }
         }
       }
@@ -109,8 +122,8 @@ enum SettingsTab: Hashable, CaseIterable {
   }
 
   // Keeps the top edge in place, and keeps the window inside the visible frame of its screen.
-  private func fitWindowToSelectedTab() {
-    guard let window = view.window, let selectedTab, let contentSize = contentSizes[selectedTab] else { return }
+  private func fitWindow(to tab: SettingsTab) {
+    guard let window = view.window, let contentSize = contentSizes[tab] else { return }
     let chromeHeight = window.frame.height - window.contentLayoutRect.height
     let visibleFrame = (window.screen ?? NSScreen.main)?.visibleFrame
     let height = min(contentSize.height + chromeHeight, visibleFrame?.height ?? .greatestFiniteMagnitude)
@@ -120,7 +133,16 @@ enum SettingsTab: Hashable, CaseIterable {
     if let visibleFrame, frame.minY < visibleFrame.minY {
       frame.origin.y = visibleFrame.minY
     }
-    guard frame != window.frame else { return }
-    window.setFrame(frame, display: true, animate: window.isVisible)
+    guard window.isVisible, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+      window.setFrame(frame, display: true)
+      return
+    }
+    // Unlike setFrame(display:animate:), the animator keeps the toolbar responsive during the resize.
+    // Even an equal frame must replace a pending resize if the user switched back before its first frame.
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = Theme.Motion.duration
+      context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+      window.animator().setFrame(frame, display: true)
+    }
   }
 }
