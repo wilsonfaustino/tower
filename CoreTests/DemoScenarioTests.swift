@@ -38,7 +38,7 @@ struct DemoScenarioTests {
     let waitingItems = demoSections(name).first { $0.kind == .waiting }?.items ?? []
     let groupItem = try #require(waitingItems.first { $0.id == "repo:demo-org/infra" })
     #expect(groupItem.children.map(\.reference) == ["#94", "#93", "#90", "#91"])
-    #expect(groupItem.badge?.text == "1 changes requested")
+    #expect(groupItem.badge?.text == "1 to revise")
   }
 
   @Test func typicalShowsMoreThanOneIssueTypeOnTidyRows() {

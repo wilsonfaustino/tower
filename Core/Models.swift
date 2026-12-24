@@ -257,6 +257,11 @@ public struct StatusStrip: Equatable, Sendable {
     // True when GitHub has more threads than Tower fetched, so the real count can be higher.
     public var isLowerBound: Bool
 
+    public var summary: String {
+      let countPrefix = isLowerBound ? "at least " : ""
+      return "\(countPrefix)\(unresolvedCount) unresolved \(unresolvedCount == 1 ? "thread" : "threads")"
+    }
+
     public init(unresolvedCount: Int, isLowerBound: Bool) {
       self.unresolvedCount = unresolvedCount
       self.isLowerBound = isLowerBound
@@ -267,6 +272,11 @@ public struct StatusStrip: Equatable, Sendable {
   public struct Approvals: Equatable, Sendable {
     public var given: Int
     public var required: Int
+
+    public var summary: String {
+      if required == 0 { return "\(given) \(given == 1 ? "approval" : "approvals")" }
+      return "\(given) of \(required) \(required == 1 ? "approval" : "approvals")"
+    }
 
     public init(given: Int, required: Int) {
       self.given = given
@@ -300,18 +310,8 @@ public struct StatusStrip: Equatable, Sendable {
     case .failed: if announcesFailedChecks { parts.append("checks failed") }
     case nil: break
     }
-    if let threads {
-      let threadWord = threads.unresolvedCount == 1 ? "thread" : "threads"
-      let countPrefix = threads.isLowerBound ? "at least " : ""
-      parts.append("\(countPrefix)\(threads.unresolvedCount) unresolved \(threadWord)")
-    }
-    if let approvals {
-      if approvals.required == 0 {
-        parts.append("\(approvals.given) \(approvals.given == 1 ? "approval" : "approvals")")
-      } else {
-        parts.append("\(approvals.given) of \(approvals.required) \(approvals.required == 1 ? "approval" : "approvals")")
-      }
-    }
+    if let threads { parts.append(threads.summary) }
+    if let approvals { parts.append(approvals.summary) }
     return parts.joined(separator: ", ")
   }
 }
@@ -322,13 +322,25 @@ public struct PullRequestDetails: Equatable, Sendable {
   public var repository: String
   public var additions: Int
   public var deletions: Int
+  public var author: String
+  public var updatedAt: Date
+  public var isDraft: Bool
+  public var reviewDecision: ReviewDecision?
+  public var checkState: CheckState?
+  public var failedCheckCount: Int
 
-  public init(title: String, reference: String, repository: String, additions: Int, deletions: Int) {
-    self.title = title
-    self.reference = reference
-    self.repository = repository
-    self.additions = additions
-    self.deletions = deletions
+  public init(_ request: PullRequest) {
+    title = request.title
+    reference = "#\(request.number)"
+    repository = request.repository
+    additions = request.additions
+    deletions = request.deletions
+    author = request.author
+    updatedAt = request.updatedAt
+    isDraft = request.isDraft
+    reviewDecision = request.reviewDecision
+    checkState = request.checkState
+    failedCheckCount = request.failedCheckCount
   }
 
   // Inflection picks the plural form for the locale and formats the counts with its grouping separators.

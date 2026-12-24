@@ -59,6 +59,61 @@ func nextSelectedItemId(in items: [QueueItem], after selectedItemId: String?, mo
   }
 }
 
+// A row can move under a stationary pointer when the panel opens or the list
+// scrolls. Track it for swipes, but only pointer movement can start a preview.
+struct RowHover: Equatable {
+  private(set) var itemId: String?
+  private(set) var pendingId: String?
+  private(set) var previewId: String?
+  private var blockedPosition: CGPoint
+
+  init(at position: CGPoint) {
+    blockedPosition = position
+  }
+
+  mutating func enter(_ id: String, at position: CGPoint, canPreview: Bool) {
+    if itemId != id {
+      itemId = id
+      pendingId = nil
+      previewId = nil
+    }
+    guard canPreview, position != blockedPosition, pendingId == nil, previewId == nil else { return }
+    pendingId = id
+  }
+
+  mutating func leave(_ id: String) {
+    guard itemId == id else { return }
+    itemId = nil
+    pendingId = nil
+    previewId = nil
+  }
+
+  mutating func reveal(_ id: String) {
+    guard pendingId == id else { return }
+    previewId = id
+    pendingId = nil
+  }
+
+  mutating func cancel(at position: CGPoint) {
+    blockedPosition = position
+    pendingId = nil
+    previewId = nil
+  }
+
+  // All row commands share this target, including the slide and immediate dismiss.
+  func target(selection: String?) -> String? { previewId ?? selection }
+}
+
+// A visible preview follows arrow navigation until it reaches a non-PR row.
+// Without a preview the arrows keep their usual selection-only behavior.
+func movedSelection(
+  in items: [QueueItem], selection: String?, preview: String?, move: SelectionMove
+) -> (selected: String, pinned: String?)? {
+  guard let next = nextSelectedItemId(in: items, after: preview ?? selection, move: move) else { return nil }
+  let pin = preview != nil && items.contains { $0.id == next && $0.details != nil }
+  return (next, pin ? next : nil)
+}
+
 // A group counts as its children, so the label matches the rows the owner can expand to.
 func tabItemCount(in sections: [QueueSection], tab: PanelTab) -> Int {
   Core.sections(sections, in: tab).reduce(0) { $0 + rowCount(of: $1) }
@@ -260,7 +315,7 @@ func panelInput(for key: KeyEquivalent, modifiers: EventModifiers) -> PanelInput
 }
 
 enum PanelAction: Equatable, Sendable {
-  case openAndClosePanel, openInBackground, showPopover, closePopover, closePopoverAndMoveSelection(SelectionMove)
+  case openAndClosePanel, openInBackground, showPopover, closePopover, moveSelection(SelectionMove)
   case copyLink, showContextMenu, closePanel, ignore, dismiss, undo, switchPanelView, refresh
   case stepStatusFilter(StatusFilterStep), openShortcutSettings
 }
@@ -279,10 +334,10 @@ func panelAction(
     if isPopoverOpen { return .closePopover }
     return selectedItemHasDetails ? .showPopover : .ignore
   case .escape: return isPopoverOpen ? .closePopover : .closePanel
-  case .upArrow: return .closePopoverAndMoveSelection(.offset(-1))
-  case .downArrow: return .closePopoverAndMoveSelection(.offset(1))
-  case .commandUpArrow: return .closePopoverAndMoveSelection(.first)
-  case .commandDownArrow: return .closePopoverAndMoveSelection(.last)
+  case .upArrow: return .moveSelection(.offset(-1))
+  case .downArrow: return .moveSelection(.offset(1))
+  case .commandUpArrow: return .moveSelection(.first)
+  case .commandDownArrow: return .moveSelection(.last)
   case .copy: return selectedItemHasDetails ? .copyLink : .ignore
   case .rightClick: return selectedItemHasDetails || selectedItemIsDismissible ? .showContextMenu : .ignore
   case .dismiss: return selectedItemIsDismissible ? .dismiss : .ignore
@@ -312,8 +367,8 @@ struct PanelKeyOutcome: Equatable {
 // Esc with no popover is not handled, so it goes on to PanelWindow.cancelOperation, which closes the panel.
 func panelKeyOutcome(for action: PanelAction, selectedItemId: String?, popoverItemId: String?) -> PanelKeyOutcome {
   switch action {
-  case .closePopoverAndMoveSelection(let move):
-    return PanelKeyOutcome(popoverItemId: nil, selectionMove: move)
+  case .moveSelection(let move):
+    return PanelKeyOutcome(popoverItemId: popoverItemId, selectionMove: move)
   case .showPopover:
     return PanelKeyOutcome(popoverItemId: selectedItemId)
   case .closePopover:
