@@ -32,10 +32,10 @@ struct QueueInputView: NSViewRepresentable {
   let scroll: () -> Void
   let swipe: (NSEvent.Phase, CGSize, Bool) -> Bool
 
-  func makeNSView(context: Context) -> InputView { InputView() }
-  func updateNSView(_ view: InputView, context: Context) { view.input = self }
+  func makeNSView(context _: Context) -> InputView { InputView() }
+  func updateNSView(_ view: InputView, context _: Context) { view.input = self }
 
-  static func dismantleNSView(_ view: InputView, coordinator: ()) {
+  static func dismantleNSView(_ view: InputView, coordinator _: ()) {
     view.stop()
     view.input = nil
   }

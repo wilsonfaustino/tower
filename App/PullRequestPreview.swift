@@ -8,20 +8,20 @@ struct PullRequestPreview: NSViewRepresentable {
   let card: PullRequestPopoverView
   let rowFrame: CGRect
 
-  func makeNSView(context: Context) -> Anchor { Anchor() }
+  func makeNSView(context _: Context) -> Anchor { Anchor() }
 
-  func updateNSView(_ anchor: Anchor, context: Context) {
+  func updateNSView(_ anchor: Anchor, context _: Context) {
     anchor.update(card, rowFrame: rowFrame)
   }
 
-  static func dismantleNSView(_ anchor: Anchor, coordinator: ()) {
+  static func dismantleNSView(_ anchor: Anchor, coordinator _: ()) {
     anchor.hide()
   }
 
   // The card is attached to a nonactivating panel. Both buttons should work
   // on the first click while another application is frontmost.
   private final class CardHost: NSHostingView<PullRequestPopoverView> {
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func acceptsFirstMouse(for _: NSEvent?) -> Bool { true }
   }
 
   final class Anchor: NSView {
