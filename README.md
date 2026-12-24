@@ -34,6 +34,10 @@ The panel has six sections in a fixed urgency order. Tower hides a section that 
 | Watch | Your running CircleCI pipelines that have no PR. Pipelines on hold for approval are urgent. |
 | Waiting | Your other open PRs: drafts, and PRs that wait for review. PRs with changes requested are urgent. Merged PRs leave the list. A repo with 3 or more units of work (one PR, or one stack of PRs) collapses into one row per repo. |
 
+Expand a repository or bot group to see compact PR rows. The rightmost icon shows check status separately from review status. Bot groups count overdue direct requests. Repository groups count PRs that need revision.
+
+Move the pointer over a PR and pause for 300 ms to preview it. Press **Space** to pin the preview and get Copy link and Open in browser. With a preview open, **↑** and **↓** pin it to the adjacent PR. **Esc** or manual scrolling closes it. **⌘Delete** dismisses the previewed review request. Click or press **Return** to open a PR. Authored PR previews include available approval and unresolved thread counts.
+
 Open **Activity** to see totals for today, 7 days or 30 days. In **Recap**, **Copy** puts the full text and references on the clipboard. **Image** previews a PNG with dates and totals. Choose up to three highlights and edit their wording before copying or saving the image. These edits last while the panel is open and leave the text recap unchanged.
 
 The menu bar icon changes shape, not color: a beacon and a count for urgent items, a filled cab and a count for items to fix.

@@ -10,15 +10,14 @@ struct QueueSectionView: View {
   var visibleItemLimit = Int.max
   // The count of the unfiltered section, so the header still counts the rows the status filter hides.
   var headerCount: Int?
-  @Binding var popoverItemId: String?
+  let previewItemId: String?
+  let popoverItemId: String?
   let open: (QueueItem) -> Void
   let openInBrowser: (QueueItem) -> Void
   let showDetails: (QueueItem) -> Void
   let copyLink: (QueueItem) -> Void
   let dismiss: (QueueItem) -> Void
   let hover: (QueueItem, Bool) -> Void
-  let handlePopoverInput: (PanelInput) -> KeyPress.Result
-  let handlePopoverSlideKey: (SlideKey) -> KeyPress.Result
   @AccessibilityFocusState private var accessibilityFocusedItemId: String?
 
   var body: some View {
@@ -36,7 +35,7 @@ struct QueueSectionView: View {
           rowView(for: item)
           if expandedItemIds.contains(item.id) {
             ForEach(item.children) { child in
-              rowView(for: child).padding(.leading, Theme.Metrics.childIndent)
+              rowView(for: child, isCompact: true).padding(.leading, Theme.Metrics.childIndent)
             }
           }
         }
@@ -61,28 +60,24 @@ struct QueueSectionView: View {
     }
   }
 
-  private func rowView(for item: QueueItem) -> some View {
+  private func rowView(for item: QueueItem, isCompact: Bool = false) -> some View {
     QueueRowView(
       item: item, isSelected: item.id == selectedItemId, isExpanded: expandedItemIds.contains(item.id),
-      open: { open(item) }, openInBrowser: { openInBrowser(item) }, showDetails: { showDetails(item) },
+      isCompact: isCompact, open: { open(item) }, openInBrowser: { openInBrowser(item) }, showDetails: { showDetails(item) },
       copyLink: { copyLink(item) }, dismiss: { dismiss(item) }, isSlid: item.id == slidItemId, hover: { hover(item, $0) })
-      .id(item.id)
-      .accessibilityFocused($accessibilityFocusedItemId, equals: item.id)
-      // The leading point puts the arrow at the vertical middle of the row, with the popover left of the panel.
-      .popover(isPresented: isPopoverPresented(for: item), attachmentAnchor: .point(.leading), arrowEdge: .leading) {
-        if let details = item.details {
-          PullRequestPopoverView(
-            details: details, open: { open(item) }, copyLink: { copyLink(item) }, handleInput: handlePopoverInput,
-            handleSlideKey: handlePopoverSlideKey)
+      .background {
+        if (popoverItemId ?? previewItemId) == item.id, let details = item.details {
+          GeometryReader { geometry in
+            PullRequestPreview(
+              card: PullRequestPopoverView(
+                details: details, strip: item.strip, open: { open(item) }, copyLink: { copyLink(item) },
+                isPinned: popoverItemId == item.id),
+              rowFrame: geometry.frame(in: .global))
+              .allowsHitTesting(false)
+          }
         }
       }
-  }
-
-  private func isPopoverPresented(for item: QueueItem) -> Binding<Bool> {
-    Binding(
-      get: { popoverItemId == item.id },
-      set: { isPresented in
-        if !isPresented, popoverItemId == item.id { popoverItemId = nil }
-      })
+      .id(item.id)
+      .accessibilityFocused($accessibilityFocusedItemId, equals: item.id)
   }
 }

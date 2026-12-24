@@ -322,18 +322,18 @@ struct PanelInputTests {
     (.escape, false, false, .closePanel),
     (.escape, true, true, .closePopover),
     (.escape, false, true, .closePopover),
-    (.upArrow, true, false, .closePopoverAndMoveSelection(.offset(-1))),
-    (.upArrow, false, false, .closePopoverAndMoveSelection(.offset(-1))),
-    (.upArrow, true, true, .closePopoverAndMoveSelection(.offset(-1))),
-    (.upArrow, false, true, .closePopoverAndMoveSelection(.offset(-1))),
-    (.downArrow, true, false, .closePopoverAndMoveSelection(.offset(1))),
-    (.downArrow, false, false, .closePopoverAndMoveSelection(.offset(1))),
-    (.downArrow, true, true, .closePopoverAndMoveSelection(.offset(1))),
-    (.downArrow, false, true, .closePopoverAndMoveSelection(.offset(1))),
-    (.commandUpArrow, true, false, .closePopoverAndMoveSelection(.first)),
-    (.commandUpArrow, false, true, .closePopoverAndMoveSelection(.first)),
-    (.commandDownArrow, true, false, .closePopoverAndMoveSelection(.last)),
-    (.commandDownArrow, false, true, .closePopoverAndMoveSelection(.last)),
+    (.upArrow, true, false, .moveSelection(.offset(-1))),
+    (.upArrow, false, false, .moveSelection(.offset(-1))),
+    (.upArrow, true, true, .moveSelection(.offset(-1))),
+    (.upArrow, false, true, .moveSelection(.offset(-1))),
+    (.downArrow, true, false, .moveSelection(.offset(1))),
+    (.downArrow, false, false, .moveSelection(.offset(1))),
+    (.downArrow, true, true, .moveSelection(.offset(1))),
+    (.downArrow, false, true, .moveSelection(.offset(1))),
+    (.commandUpArrow, true, false, .moveSelection(.first)),
+    (.commandUpArrow, false, true, .moveSelection(.first)),
+    (.commandDownArrow, true, false, .moveSelection(.last)),
+    (.commandDownArrow, false, true, .moveSelection(.last)),
     (.copy, true, false, .copyLink),
     (.copy, false, false, .ignore),
     (.copy, true, true, .copyLink),
@@ -390,9 +390,9 @@ struct PanelInputTests {
 
 struct PanelKeyOutcomeTests {
   @Test(arguments: [SelectionMove.offset(-1), .first, .last])
-  func moveClosesThePopoverAndMovesTheSelection(move: SelectionMove) {
-    let outcome = panelKeyOutcome(for: .closePopoverAndMoveSelection(move), selectedItemId: "a", popoverItemId: "a")
-    #expect(outcome == PanelKeyOutcome(popoverItemId: nil, selectionMove: move))
+  func movePreservesPreviewModeUntilTheDestinationIsKnown(move: SelectionMove) {
+    let outcome = panelKeyOutcome(for: .moveSelection(move), selectedItemId: "a", popoverItemId: "a")
+    #expect(outcome == PanelKeyOutcome(popoverItemId: "a", selectionMove: move))
   }
 
   @Test func showPopoverOpensItOnTheSelectedRow() {
@@ -819,5 +819,168 @@ struct PanelKeyInputTests {
   @Test func otherKeysGiveNoInput() {
     #expect(panelInput(for: "x", modifiers: []) == nil)
     #expect(panelInput(for: .leftArrow, modifiers: .command) == nil)
+  }
+}
+
+struct PullRequestPreviewTests {
+  private func request(_ id: String) -> QueueItem {
+    var row = item(id)
+    row.details = PullRequestDetails(PullRequest(
+      repository: "app", number: 12, title: id, url: row.url, author: "ana", authorIsBot: false,
+      isDraft: false, updatedAt: now, headBranch: "feature", reviewDecision: .approved,
+      checkState: .pending, failedCheckCount: 0, additions: 4, deletions: 3,
+      requestedReviewerLogins: [], requestedTeamSlugs: [], reviewCount: 1, reviewRequestedAt: nil))
+    return row
+  }
+
+  @Test func stationaryPointerNeverOverridesKeyboardSelection() {
+    let initial = CGPoint(x: 100, y: 90)
+    let moved = CGPoint(x: 100, y: 95)
+    var hover = RowHover(at: initial)
+    hover.enter("b", at: initial, canPreview: true)
+    #expect(hover.itemId == "b")
+    #expect(hover.pendingId == nil)
+    hover.enter("b", at: moved, canPreview: true)
+    #expect(hover.pendingId == "b")
+    #expect(hover.target(selection: "a") == "a")
+    hover.reveal("b")
+    #expect(hover.target(selection: "a") == "b")
+    hover.cancel(at: moved)
+    hover.enter("c", at: moved, canPreview: true)
+    hover.reveal("c")
+    #expect(hover.pendingId == nil)
+    #expect(hover.target(selection: "a") == "a")
+  }
+
+  @Test func delayedPreviewCannotTargetThePreviousRow() {
+    var hover = RowHover(at: .zero)
+    hover.enter("a", at: CGPoint(x: 2, y: 2), canPreview: true)
+    hover.enter("b", at: CGPoint(x: 2, y: 40), canPreview: true)
+    hover.leave("a")
+    hover.reveal("a")
+    #expect(hover.previewId == nil)
+    hover.reveal("b")
+    #expect(hover.target(selection: nil) == "b")
+    hover.leave("b")
+    #expect(hover.target(selection: nil) == nil)
+    hover.enter("c", at: CGPoint(x: 3, y: 40), canPreview: false)
+    #expect(hover.pendingId == nil)
+  }
+
+  @Test func previewFollowsArrowsFromHoveredRowAndStopsAtNonPR() throws {
+    let rows = [request("a"), request("b"), item("pipeline")]
+    let moved = try #require(movedSelection(in: rows, selection: "pipeline", preview: "a", move: .offset(1)))
+    #expect(moved.selected == "b")
+    #expect(moved.pinned == "b")
+    let next = try #require(movedSelection(in: rows, selection: "b", preview: "b", move: .offset(1)))
+    #expect(next.selected == "pipeline")
+    #expect(next.pinned == nil)
+    let back = try #require(movedSelection(in: rows, selection: "pipeline", preview: nil, move: .offset(-1)))
+    #expect(back.selected == "b")
+    #expect(back.pinned == nil)
+  }
+
+  @Test func checkStatusIsIndependentOfApproval() throws {
+    var details = try #require(request("a").details)
+    #expect(details.reviewDecision == .approved)
+    #expect(CheckIndicator(details)?.text == "Checks running")
+    details.checkState = .success
+    #expect(CheckIndicator(details)?.variant == .ready)
+    details.checkState = .error
+    #expect(CheckIndicator(details)?.text == "Checks failed")
+    details.failedCheckCount = 1
+    #expect(CheckIndicator(details)?.text == "1 check failed")
+    details.failedCheckCount = 2
+    #expect(CheckIndicator(details)?.text == "2 checks failed")
+    details.checkState = nil
+    #expect(CheckIndicator(details) == nil)
+    var row = request("a")
+    row.details = details
+    #expect(!rowAccessibilityLabel(for: row).contains("check status"))
+  }
+
+  @Test func previewFitsNearScreenEdgesOnAnotherDisplay() {
+    let screen = NSRect(x: -1440, y: 24, width: 1440, height: 876)
+    let size = NSSize(width: 316, height: 220)
+    let panel = NSRect(x: -500, y: 270, width: 420, height: 630)
+    let left = previewFrame(row: NSRect(x: -480, y: 830, width: 400, height: 32), panel: panel, size: size, screen: screen)
+    #expect(left.maxX < panel.minX)
+    #expect(left.maxY == screen.maxY)
+    let nearLeft = NSRect(x: -1440, y: 24, width: 420, height: 630)
+    let right = previewFrame(row: NSRect(x: -1430, y: 30, width: 400, height: 32), panel: nearLeft, size: size, screen: screen)
+    #expect(right.minX > nearLeft.maxX)
+    #expect(right.minY == screen.minY)
+  }
+
+  @Test func narrowDisplayKeepsTheActiveRowVisible() {
+    let screen = NSRect(x: 0, y: 0, width: 800, height: 600)
+    let panel = NSRect(x: 190, y: 0, width: 420, height: 600)
+    for y in [80, 420] {
+      let row = NSRect(x: 200, y: y, width: 400, height: 40)
+      let frame = previewFrame(row: row, panel: panel, size: NSSize(width: 316, height: 220), screen: screen)
+      #expect(screen.contains(frame))
+      #expect(!frame.intersects(row))
+    }
+  }
+
+  @MainActor @Test func reopeningPanelOnlyDismissesFromCurrentQueue() throws {
+    let panel = PanelWindow()
+    defer {
+      panel.orderOut(nil)
+      panel.contentView = nil
+    }
+    panel.setContentSize(NSSize(width: 10, height: 10))
+    var dismissed: [String] = []
+    func queue(_ id: String) -> QueueInputView.InputView {
+      let view = QueueInputView.InputView()
+      view.input = QueueInputView(
+        dismiss: { dismissed.append(id) }, scroll: {}, swipe: { _, _, _ in false })
+      return view
+    }
+    let old = queue("old")
+    panel.contentView = old
+    // PanelWindow defers its window number until it is ordered on screen.
+    panel.orderFront(nil)
+    panel.orderOut(nil)
+    panel.contentView = nil
+    let current = queue("current")
+    panel.contentView = current
+    panel.orderFront(nil)
+    let event = try #require(NSEvent.keyEvent(
+      with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 1, windowNumber: panel.windowNumber,
+      context: nil, characters: "\u{7F}", charactersIgnoringModifiers: "\u{7F}", isARepeat: false,
+      keyCode: KeyCode.delete))
+    try #require(event.window === panel)
+    #expect(!old.handle(event))
+    #expect(current.handle(event))
+    #expect(dismissed == ["current"])
+  }
+
+  @MainActor @Test func pinReusesPreviewAndEnablesInteraction() throws {
+    let window = PanelWindow()
+    defer { window.orderOut(nil) }
+    window.setContentSize(NSSize(width: 420, height: 520))
+    window.center()
+    let anchor = PullRequestPreview.Anchor()
+    window.contentView = anchor
+    let row = NSRect(x: 0, y: 100, width: 410, height: 32)
+    var card = PullRequestPopoverView(
+      details: try #require(request("a").details), strip: nil, open: {}, copyLink: {}, isPinned: false)
+    anchor.update(card, rowFrame: row)
+    anchor.layoutSubtreeIfNeeded()
+    let preview = try #require(window.childWindows?.first)
+    #expect(preview.ignoresMouseEvents)
+    let hoverHeight = preview.frame.height
+    card = PullRequestPopoverView(details: card.details, strip: nil, open: {}, copyLink: {}, isPinned: true)
+    anchor.update(card, rowFrame: row)
+    anchor.layoutSubtreeIfNeeded()
+    #expect(window.childWindows?.count == 1)
+    #expect(!preview.ignoresMouseEvents)
+    #expect(preview.contentView?.acceptsFirstMouse(for: nil) == true)
+    #expect(preview.collectionBehavior.contains(.fullScreenAuxiliary))
+    #expect(preview.frame.height > hoverHeight)
+    anchor.hide()
+    #expect(preview.parent == nil)
+    #expect(!preview.isVisible)
   }
 }

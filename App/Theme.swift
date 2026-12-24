@@ -33,7 +33,8 @@ enum Theme {
     static let iconColumn: CGFloat = 20
     static let symbolSize: CGFloat = 15
     static let openArrowSize: CGFloat = 11
-    static let popoverWidth: CGFloat = 280
+    static let compactRowMinHeight: CGFloat = 32
+    static let popoverWidth: CGFloat = 316
     static let popoverPadding: CGFloat = 14
     static let popoverSpacing: CGFloat = 10
     static let tagMaxWidth: CGFloat = 140
@@ -58,7 +59,6 @@ enum Theme {
     static let tag = Font.caption
     static let legend = Font.caption
     static let popoverTitle = Font.body.weight(.semibold)
-    static let popoverDiff = Font.title3.weight(.semibold).monospacedDigit()
   }
 
   static let textPrimary = Color(nsColor: .labelColor)

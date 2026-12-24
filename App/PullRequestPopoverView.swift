@@ -1,85 +1,45 @@
 import Core
 import SwiftUI
 
-// Board 3 on the design canvas, "PR row popover".
 struct PullRequestPopoverView: View {
   let details: PullRequestDetails
+  let strip: StatusStrip?
   let open: () -> Void
   let copyLink: () -> Void
-  // The popover is its own key window, so the panel's key handlers do not see these keys.
-  let handleInput: (PanelInput) -> KeyPress.Result
-  let handleSlideKey: (SlideKey) -> KeyPress.Result
+  let isPinned: Bool
   @State private var isShowingCopied = false
   @State private var copyEventCount = 0
-  @FocusState private var isFocused: Bool
-  @AccessibilityFocusState private var isTitleAccessibilityFocused: Bool
+  @AccessibilityFocusState private var isSummaryFocused: Bool
 
   var body: some View {
     VStack(alignment: .leading, spacing: Theme.Metrics.popoverSpacing) {
-      Text(details.title)
-        .font(Theme.Fonts.popoverTitle)
-        .foregroundStyle(Theme.textPrimary)
-        .lineLimit(3)
-        .multilineTextAlignment(.leading)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityFocused($isTitleAccessibilityFocused)
-      Text("\(details.reference) · \(details.repository)")
-        .font(Theme.Fonts.rowMeta)
-        .foregroundStyle(Theme.textSecondary)
-        .lineLimit(1)
-      HStack(alignment: .firstTextBaseline, spacing: Theme.Metrics.popoverSpacing) {
-        Text(details.additionsText()).foregroundStyle(Theme.statusText(.ready))
-        Text(details.deletionsText()).foregroundStyle(Theme.statusText(.failing))
-        Text("lines").font(Theme.Fonts.rowMeta).foregroundStyle(Theme.textSecondary)
-      }
-      .font(Theme.Fonts.popoverDiff)
-      .accessibilityElement(children: .ignore)
-      .accessibilityLabel(details.diffAccessibilityPhrase)
-      HStack(spacing: Theme.Spacing.s) {
-        Spacer()
-        Button(action: copy) {
-          if isShowingCopied {
-            Label("Copied", systemImage: "checkmark").labelStyle(.titleAndIcon)
-          } else {
-            Text("Copy link")
+      PullRequestSummary(details: details, strip: strip)
+        .accessibilityFocused($isSummaryFocused)
+      Divider()
+      if isPinned {
+        HStack(spacing: Theme.Spacing.s) {
+          Spacer()
+          Button(action: copy) {
+            if isShowingCopied {
+              Label("Copied", systemImage: "checkmark").labelStyle(.titleAndIcon)
+            } else {
+              Text("Copy link")
+            }
           }
+          Button("Open in browser", action: open).buttonStyle(.borderedProminent)
         }
-        Button("Open in browser", action: open).keyboardShortcut(.defaultAction)
+      } else {
+        Text("Press Space to pin")
+          .font(Theme.Fonts.legend)
+          .foregroundStyle(Theme.textSecondary)
+          .frame(maxWidth: .infinity, alignment: .trailing)
       }
     }
     .padding(Theme.Metrics.popoverPadding)
     .frame(width: Theme.Metrics.popoverWidth)
-    .focusable()
-    .focusEffectDisabled()
-    .focused($isFocused)
-    .onAppear {
-      isFocused = true
-      isTitleAccessibilityFocused = true
-    }
-    .onKeyPress(.space) { handleInput(.space) }
-    .onKeyPress(keys: panelCharacterKeys.union([.upArrow, .downArrow])) { press in
-      panelInput(for: press.key, modifiers: press.modifiers).map(handleInput) ?? .ignored
-    }
-    // Left (Right in right-to-left) slides the row under the popover and closes the popover.
-    .onKeyPress(.leftArrow) { handleSlideKey(.left) }
-    .onKeyPress(.rightArrow) { handleSlideKey(.right) }
-    .onKeyPress(keys: ["c"]) { press in
-      guard press.modifiers.contains(.command) else { return .ignored }
-      return handleInput(.copy)
-    }
-    // The popover holds keyboard focus, so it passes the dismiss and undo shortcuts on to the panel.
-    .onKeyPress(keys: [.delete]) { press in
-      guard press.modifiers.contains(.command) else { return .ignored }
-      return handleInput(.dismiss)
-    }
-    .onKeyPress(keys: ["z"]) { press in
-      guard press.modifiers.subtracting(.capsLock) == .command else { return .ignored }
-      return handleInput(.undo)
-    }
-    .onKeyPress(phases: .down) { _ in
-      isSwitchPanelViewKey(NSApp.currentEvent) ? handleInput(.switchPanelView) : .ignored
-    }
+    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Theme.Radius.panel))
+    .overlay(RoundedRectangle(cornerRadius: Theme.Radius.panel).strokeBorder(Theme.cardStroke))
+    .onChange(of: isPinned, initial: true) { isSummaryFocused = isPinned }
     // Each copy cancels the previous task, so the 1.5 s feedback restarts.
     .task(id: copyEventCount) {
       guard isShowingCopied else { return }
@@ -92,5 +52,107 @@ struct PullRequestPopoverView: View {
     copyLink()
     isShowingCopied = true
     copyEventCount += 1
+  }
+}
+
+// Keep review decisions independent of CI. An approved PR can still have running checks.
+struct CheckIndicator: Equatable {
+  let symbol: String
+  let variant: BadgeVariant
+  let text: String
+
+  init?(_ details: PullRequestDetails) {
+    switch details.checkState {
+    case .success:
+      symbol = PanelSymbol.approvalGiven.rawValue
+      variant = .ready
+      text = "Checks passed"
+    case .failure, .error:
+      symbol = RowSymbol.failing.rawValue
+      variant = .failing
+      switch details.failedCheckCount {
+      case 0: text = "Checks failed"
+      case 1: text = "1 check failed"
+      default: text = "\(details.failedCheckCount) checks failed"
+      }
+    case .pending, .expected:
+      symbol = PanelSymbol.approvalMissing.rawValue
+      variant = .urgent
+      text = "Checks running"
+    case nil: return nil
+    }
+  }
+}
+
+struct PullRequestSummary: View {
+  let details: PullRequestDetails
+  let strip: StatusStrip?
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: Theme.Metrics.popoverSpacing) {
+      HStack(spacing: Theme.Spacing.xs) {
+        Text(details.author).fontWeight(.semibold)
+        Text("· \(details.repository) \(details.reference)")
+          .foregroundStyle(Theme.textSecondary).truncationMode(.middle)
+        Spacer(minLength: 0)
+        if details.isDraft { TagChipView(tag: "Draft", isSelected: false).fixedSize() }
+      }
+      .font(Theme.Fonts.rowMeta)
+      .lineLimit(1)
+      Text(details.title)
+        .font(Theme.Fonts.popoverTitle)
+        .lineLimit(4)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+      VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+        switch details.reviewDecision {
+        case .approved:
+          status(PanelSymbol.clearSkies.rawValue, .ready, "Approved")
+        case .changesRequested:
+          status(SettingsSymbol.failed.rawValue, .urgent, "Changes requested")
+        case .reviewRequired:
+          status(RowSymbol.review.rawValue, .neutral, "Review required")
+        case nil: EmptyView()
+        }
+        if let check = CheckIndicator(details) {
+          status(check.symbol, check.variant, check.text)
+        }
+        if let approvals = strip?.approvals {
+          let symbol: PanelSymbol = approvals.given < approvals.required ? .approvalMissing : .approvalGiven
+          status(symbol.rawValue, .neutral, approvals.summary)
+        }
+        if let threads = strip?.threads {
+          status(PanelSymbol.threads.rawValue, .neutral, threads.summary)
+        }
+      }
+      .font(Theme.Fonts.rowTitle)
+      HStack(spacing: Theme.Spacing.s) {
+        HStack(spacing: Theme.Spacing.xs) {
+          Text(details.additionsText()).foregroundStyle(Theme.statusText(.ready))
+          Text(details.deletionsText()).foregroundStyle(Theme.statusText(.failing))
+        }
+        .font(Theme.Fonts.rowTitle.weight(.semibold).monospacedDigit())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(details.diffAccessibilityPhrase)
+        Spacer()
+        TimelineView(.periodic(from: .now, by: 30)) { context in
+          let age = shortAge(from: details.updatedAt, now: context.date)
+          Text(age == "now" ? "Updated just now" : "Updated \(age) ago")
+            .font(Theme.Fonts.rowMeta).foregroundStyle(Theme.textSecondary)
+        }
+      }
+    }
+    .foregroundStyle(Theme.textPrimary)
+    .accessibilityElement(children: .combine)
+  }
+
+  private func status(_ symbol: String, _ variant: BadgeVariant, _ text: String) -> some View {
+    HStack(spacing: Theme.Spacing.s) {
+      Image(symbol)
+        .foregroundStyle(Theme.statusText(variant))
+        .frame(width: Theme.Metrics.symbolSize)
+        .accessibilityHidden(true)
+      Text(text)
+    }
   }
 }

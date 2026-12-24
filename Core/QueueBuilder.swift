@@ -129,10 +129,6 @@ func isOpenReviewRequest(
 }
 
 extension PullRequest {
-  var details: PullRequestDetails {
-    PullRequestDetails(
-      title: title, reference: "#\(number)", repository: repository, additions: additions, deletions: deletions)
-  }
   var isFailing: Bool { checkState == .failure || checkState == .error }
   var itemId: String { "pr:\(repository)#\(number)" }
 }
@@ -142,7 +138,7 @@ private func authoredItem(_ pullRequest: PullRequest, symbol: RowSymbol, badge: 
     id: pullRequest.itemId, title: pullRequest.title,
     tag: pullRequest.repository, meta: shortAge(from: pullRequest.updatedAt, now: now),
     url: pullRequest.url, symbol: symbol, badge: badge, sortDate: pullRequest.updatedAt,
-    strip: statusStrip(pullRequest), reference: "#\(pullRequest.number)", details: pullRequest.details)
+    strip: statusStrip(pullRequest), reference: "#\(pullRequest.number)", details: PullRequestDetails(pullRequest))
 }
 
 private func statusStrip(_ pullRequest: PullRequest) -> StatusStrip {
@@ -187,7 +183,7 @@ private func reviewItem(_ pullRequest: PullRequest, viewerLogin: String, now: Da
     id: pullRequest.itemId, title: pullRequest.title, tag: pullRequest.repository,
     meta: "\(pullRequest.author) · \(shortAge(from: requestedAt, now: now))", metaTeam: teamName.map { "team \($0)" },
     url: pullRequest.url, symbol: .review, badge: badge, sortDate: requestedAt, reference: "#\(pullRequest.number)",
-    details: pullRequest.details, dismissal: .pullRequest(pullRequest.dismissal))
+    details: PullRequestDetails(pullRequest), dismissal: .pullRequest(pullRequest.dismissal))
 }
 
 private func gitHubPullsSearchURL(_ searchQuery: String) -> URL {
@@ -204,12 +200,14 @@ private func botReviewItem(
   let repositoryCount = Set(pullRequests.map(\.repository)).count
   let displayName = botLogin.replacingOccurrences(of: "[bot]", with: "").capitalized
   let children = pullRequests.map { reviewItem($0, viewerLogin: viewerLogin, now: now) }.sorted { $0.sortDate < $1.sortDate }
+  let overdue = children.count { $0.badge?.variant == .urgent }
   return QueueItem(
     id: "bots:\(botLogin)",
     title: "\(pullRequests.count) \(displayName) \(pullRequests.count == 1 ? "PR" : "PRs")", tag: "bot",
     meta: "\(repositoryCount) \(repositoryCount == 1 ? "repo" : "repos") · \(shortAge(from: oldestRequest, now: now))",
     url: gitHubPullsSearchURL("is:pr is:open \(reviewRequestScope.searchQualifier) author:app/\(botLogin)"),
-    symbol: .review, badge: nil, sortDate: oldestRequest, children: children)
+    symbol: .review, badge: overdue > 0 ? Badge(text: "\(overdue) overdue", variant: .urgent) : nil,
+    sortDate: oldestRequest, children: children)
 }
 
 // This many units of work in one repo's Waiting PRs become one repo group row. A unit is one PR or one stack.
@@ -364,7 +362,7 @@ private func repoGroupItem(rows: [WaitingRow], now: Date) -> QueueItem {
     id: "repo:\(repositoryPath)", title: rows[0].pullRequest.repository,
     meta: "\(rows.count) PRs · \(shortAge(from: oldestRowDate, now: now))",
     url: gitHubPullsSearchURL("is:pr is:open author:@me repo:\(repositoryPath)"), symbol: .pullRequest,
-    badge: changesRequestedCount > 0 ? Badge(text: "\(changesRequestedCount) changes requested", variant: .urgent) : nil,
+    badge: changesRequestedCount > 0 ? Badge(text: "\(changesRequestedCount) to revise", variant: .urgent) : nil,
     sortDate: oldestRowDate, children: rows.map(\.item))
 }
 

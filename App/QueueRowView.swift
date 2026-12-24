@@ -5,6 +5,7 @@ struct QueueRowView: View {
   let item: QueueItem
   let isSelected: Bool
   var isExpanded = false
+  var isCompact = false
   // Click and Return. On a group row it toggles the group.
   let open: () -> Void
   // The context menu's Open in Browser, which opens a group row's GitHub search instead of toggling it.
@@ -70,9 +71,19 @@ struct QueueRowView: View {
       }
       .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.row))
       // On the row frame, not the moving content, so the pointer over Dismiss still counts as this row.
-      .onHover { isHovering in
-        isHovered = isHovering
-        hover(isHovering)
+      .onContinuousHover { phase in
+        // Movement within a row can re-enable previews after keyboard navigation.
+        switch phase {
+        case .active:
+          if !isHovered { isHovered = true }
+          hover(true)
+        case .ended:
+          isHovered = false
+          hover(false)
+        }
+      }
+      .onDisappear {
+        if isHovered { hover(false) }
       }
       .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: isSlid)
   }
@@ -94,6 +105,67 @@ struct QueueRowView: View {
   }
 
   private var rowContent: some View {
+    Group {
+      if isCompact, let details = item.details {
+        compactRow(details)
+      } else {
+        standardRow
+      }
+    }
+    .padding(.horizontal, Theme.Metrics.rowInset)
+    .frame(minHeight: isCompact ? Theme.Metrics.compactRowMinHeight : Theme.Metrics.rowMinHeight)
+    .background(rowFill, in: RoundedRectangle(cornerRadius: Theme.Radius.row))
+    .contentShape(Rectangle())
+    .onTapGesture(perform: open)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(rowAccessibilityLabel(for: item))
+    .accessibilityValue(disclosureValue)
+    .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+  }
+
+  // Repo groups share the repository name. A bot group can span many repositories.
+  private func compactRow(_ details: PullRequestDetails) -> some View {
+    HStack(spacing: Theme.Spacing.s) {
+      Image(item.symbol.rawValue)
+        .frame(width: Theme.Metrics.iconColumn)
+        .foregroundStyle(isSelected ? Theme.selectionText : Theme.statusText(item.badge?.variant ?? .neutral))
+      Text(item.title).font(Theme.Fonts.rowTitle)
+        .frame(maxWidth: .infinity, alignment: .leading)
+      if item.symbol == .review {
+        Text(details.repository.split(separator: "/").last.map(String.init) ?? details.repository)
+          .truncationMode(.middle)
+          .foregroundStyle(isSelected ? Theme.selectionText : Theme.textSecondary)
+          .frame(maxWidth: 76, alignment: .trailing)
+          .layoutPriority(1)
+      }
+      Text(details.reference)
+        .foregroundStyle(isSelected ? Theme.selectionText : Theme.textSecondary)
+        .fixedSize()
+      if let badge = item.badge {
+        Text(compactBadgeText(badge))
+          .font(Theme.Fonts.badge)
+          .foregroundStyle(isSelected ? Theme.selectionText : Theme.statusText(badge.variant))
+          .fixedSize()
+      }
+      ZStack {
+        if let check = CheckIndicator(details) {
+          Image(check.symbol)
+            .foregroundStyle(isSelected ? Theme.selectionText : Theme.statusText(check.variant))
+        }
+      }
+      .frame(width: Theme.Metrics.iconColumn)
+    }
+    .lineLimit(1)
+    .font(Theme.Fonts.rowMeta)
+    .foregroundStyle(isSelected ? Theme.selectionText : Theme.textPrimary)
+  }
+
+  private func compactBadgeText(_ badge: Badge) -> String {
+    if item.symbol == .review { return shortAge(from: item.sortDate, now: .now) }
+    return badge.variant == .urgent ? "Revise" : badge.text
+  }
+
+  private var standardRow: some View {
     HStack(spacing: Theme.Spacing.s) {
       if isGroup {
         Image(PanelSymbol.disclosure.rawValue)
@@ -152,15 +224,6 @@ struct QueueRowView: View {
         .opacity(isHovered && !isSelected && !isGroup ? 1 : 0)
         .accessibilityHidden(true)
     }
-    .padding(.horizontal, Theme.Metrics.rowInset)
-    .frame(minHeight: Theme.Metrics.rowMinHeight)
-    .background(rowFill, in: RoundedRectangle(cornerRadius: Theme.Radius.row))
-    .contentShape(Rectangle())
-    .onTapGesture(perform: open)
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel(rowAccessibilityLabel(for: item))
-    .accessibilityValue(disclosureValue)
-    .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
   }
 
   private var disclosureValue: String {
@@ -200,7 +263,7 @@ func rowSymbolVariant(for item: QueueItem) -> BadgeVariant {
 func rowAccessibilityLabel(for item: QueueItem) -> String {
   let parts = [
     item.title, item.reference, item.tag, item.symbol.issueTypeSpokenName, item.metaTail, item.metaTeam,
-    item.strip?.accessibilityPhrase,
+    item.strip?.accessibilityPhrase ?? item.details.flatMap { CheckIndicator($0)?.text },
     rowStatusText(for: item)?.text,
   ]
   // Skips the phrase when the status text already names the dot, like "Draft · failing".
@@ -319,8 +382,8 @@ struct StatusStripView: View {
         approvalSlots(approvals)
       }
     }
+    // The custom symbols have medium artwork only. Small scale leaves a blank glyph.
     .font(Theme.Fonts.rowMeta)
-    .imageScale(.small)
     .fixedSize()
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(strip.accessibilityPhrase)

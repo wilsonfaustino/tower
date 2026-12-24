@@ -51,8 +51,7 @@ struct PanelView: View {
   // The selected row that shows Dismiss. Only the selected row can slide, so one row at most shows it.
   @State private var slidItemId: String?
   @State private var slidDismissal: Dismissal?
-  @State private var hoveredItemId: String?
-  @State private var scrollMonitor: Any?
+  @State private var rowHover = RowHover(at: NSEvent.mouseLocation)
   @State private var swipeDelta = CGSize.zero
   @State private var hasSwipeActed = false
   // The queue keeps its tab, selection and filter while Activity shows, and the period and metric last for the open.
@@ -102,7 +101,26 @@ struct PanelView: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
             .background(OverlayScroller())
         }
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, _ in
+          cancelPreview()
+          // Dragging the overlay scroller can change the offset without a wheel event.
+          if NSEvent.pressedMouseButtons & 1 != 0 { popoverItemId = nil }
+        }
+        .onScrollPhaseChange { _, phase in
+          if phase == .interacting { popoverItemId = nil }
+        }
         .frame(height: min(max(contentHeight, 1), max(scrollAreaMaxHeight - pinnedEdgeHeight, 1)))
+        .background {
+          QueueInputView(
+            dismiss: { _ = handle(.dismiss) },
+            scroll: {
+              guard isListScrolling else { return }
+              cancelPreview()
+              popoverItemId = nil
+            },
+            swipe: handleSwipe)
+            .allowsHitTesting(false)
+        }
         .overlay(alignment: .bottom) { undoBar }
         .onChange(of: selectedItemId) { _, newValue in
           if let newValue { proxy.scrollTo(newValue) }
@@ -115,10 +133,6 @@ struct PanelView: View {
         .onChange(of: layout) {
           guard let selectedItemId else { return }
           Task { @MainActor in proxy.scrollTo(selectedItemId) }
-        }
-        // Gives keyboard focus back to the list, with the same row selected, when the popover closes.
-        .onChange(of: popoverItemId) { _, newValue in
-          if newValue == nil { isListFocused = true }
         }
       }
       if showsQueue {
@@ -135,6 +149,16 @@ struct PanelView: View {
       }
     }
     .frame(width: Theme.Metrics.panelWidth)
+    .task(id: rowHover.pendingId) {
+      guard let id = rowHover.pendingId else { return }
+      do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+      guard rowHover.pendingId == id, popoverItemId == nil, slidItemId == nil,
+        selectableItems.contains(where: { $0.id == id && $0.details != nil })
+      else { return }
+      rowHover.reveal(id)
+    }
+    // Refresh and undo can move another PR under the pointer without scrolling.
+    .onChange(of: selectableItems.map(\.id)) { cancelPreview() }
     .onChange(of: selectedTab) {
       clearSelection()
       chosenStatusFilter = nil
@@ -151,6 +175,7 @@ struct PanelView: View {
     .onChange(of: showsQueue) { selectFirstRowIfOpenedByShortcut() }
     // The selection stays while its row is still listed in the new view.
     .onChange(of: layout) {
+      cancelPreview()
       popoverItemId = nil
       chosenStatusFilter = nil
       isListFocused = true
@@ -169,27 +194,18 @@ struct PanelView: View {
     .focused($isListFocused)
     .onAppear {
       isListFocused = true
+      cancelPreview()
       selectFirstRowIfOpenedByShortcut()
-      scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
-        let (phase, delta, isDirectionInverted) = (
-          event.phase, CGSize(width: event.scrollingDeltaX, height: event.scrollingDeltaY),
-          event.isDirectionInvertedFromDevice
-        )
-        let isUsed = MainActor.assumeIsolated {
-          handleSwipe(phase: phase, delta: delta, isDirectionInvertedFromDevice: isDirectionInverted)
-        }
-        return isUsed ? nil : event
-      }
     }
     .onDisappear {
-      if let scrollMonitor { NSEvent.removeMonitor(scrollMonitor) }
-      scrollMonitor = nil
+      cancelPreview()
+      popoverItemId = nil
     }
     .onKeyPress(keys: [.downArrow]) { press in handleSlide(.downArrow) ?? handleKey(press) }
     .onKeyPress(keys: [.upArrow]) { press in handleSlide(.upArrow) ?? handleKey(press) }
     .onKeyPress(.return) {
       if let result = handleSlide(.returnKey) { return result }
-      guard let item = selectableItems.first(where: { $0.id == selectedItemId }) else { return .ignored }
+      guard let item = selectableItems.first(where: { $0.id == rowHover.target(selection: selectedItemId) }) else { return .ignored }
       activate(item)
       return .handled
     }
@@ -207,10 +223,6 @@ struct PanelView: View {
     .onKeyPress(keys: ["c"]) { press in
       guard press.modifiers.contains(.command) else { return .ignored }
       return handle(.copy)
-    }
-    .onKeyPress(keys: [.delete]) { press in
-      guard press.modifiers.contains(.command) else { return .ignored }
-      return handle(.dismiss)
     }
     .onKeyPress(phases: .down) { _ in
       isSwitchPanelViewKey(NSApp.currentEvent) ? handle(.switchPanelView) : .ignored
@@ -346,9 +358,10 @@ struct PanelView: View {
   ) -> some View {
     QueueSectionView(
       section: section, selectedItemId: selectedItemId, expandedItemIds: expandedItemIds, slidItemId: slidItemId,
-      visibleItemLimit: visibleItemLimit, headerCount: headerCount, popoverItemId: $popoverItemId, open: activate,
+      visibleItemLimit: visibleItemLimit, headerCount: headerCount,
+      previewItemId: rowHover.previewId, popoverItemId: popoverItemId, open: activate,
       openInBrowser: open, showDetails: showDetails, copyLink: { writeLink($0.url, to: .general) }, dismiss: dismiss,
-      hover: trackHover, handlePopoverInput: handle, handlePopoverSlideKey: { handleSlide($0) ?? .ignored })
+      hover: trackHover)
   }
 
   private var panelState: PanelContent {
@@ -435,6 +448,7 @@ struct PanelView: View {
 
   // A second click on the active status shows every row again.
   private func chooseStatusFilter(_ status: StatusDot) {
+    cancelPreview()
     chosenStatusFilter = chosenStatusFilter == status ? nil : status
     isListFocused = true
   }
@@ -446,18 +460,21 @@ struct PanelView: View {
   }
 
   private func clearSelection() {
+    cancelPreview()
     selectedItemId = nil
     popoverItemId = nil
     isListFocused = true
   }
 
   private func moveSelection(_ move: SelectionMove) -> KeyPress.Result {
-    guard let nextItemId = nextSelectedItemId(in: selectableItems, after: selectedItemId, move: move) else {
-      return .ignored
-    }
+    let next = movedSelection(
+      in: selectableItems, selection: selectedItemId, preview: popoverItemId ?? rowHover.previewId, move: move)
+    cancelPreview()
+    guard let next else { return .ignored }
+    popoverItemId = next.pinned
     // The row can be selected but scrolled out of view, so a move that keeps it still scrolls to it.
-    if nextItemId == selectedItemId { selectionScrollRequest += 1 }
-    selectedItemId = nextItemId
+    if next.selected == selectedItemId { selectionScrollRequest += 1 }
+    selectedItemId = next.selected
     return .handled
   }
 
@@ -476,6 +493,15 @@ struct PanelView: View {
   }
 
   private func handle(_ input: PanelInput) -> KeyPress.Result {
+    switch input {
+    case .escape where rowHover.previewId != nil:
+      cancelPreview()
+      return .handled
+    case .space, .copy, .dismiss:
+      selectPreviewTarget()
+    case .upArrow, .downArrow, .commandUpArrow, .commandDownArrow: break
+    default: cancelPreview()
+    }
     let selectedItem = selectableItems.first(where: { $0.id == selectedItemId })
     let action = panelAction(
       for: input, selectedItemHasDetails: selectedItem?.details != nil, isPopoverOpen: popoverItemId != nil,
@@ -505,8 +531,14 @@ struct PanelView: View {
     return handle(input)
   }
 
+  private func selectPreviewTarget() {
+    selectedItemId = rowHover.target(selection: selectedItemId)
+    cancelPreview()
+  }
+
   // Nil lets the key do what it does today.
   private func handleSlide(_ key: SlideKey) -> KeyPress.Result? {
+    if key == .left || key == .right { selectPreviewTarget() }
     let selectedItem = selectableItems.first { $0.id == selectedItemId }
     let outcome = slideOutcome(
       for: key, layoutDirection: layoutDirection, selectedItemIsDismissible: selectedItem?.dismissal != nil,
@@ -524,6 +556,7 @@ struct PanelView: View {
   // The popover closes, so it does not cover the slid row.
   private func showSlide(on item: QueueItem) {
     selectedItemId = item.id
+    cancelPreview()
     slidItemId = item.id
     slidDismissal = item.dismissal
     popoverItemId = nil
@@ -542,11 +575,19 @@ struct PanelView: View {
   }
 
   private func trackHover(_ item: QueueItem, isHovering: Bool) {
+    var next = rowHover
     if isHovering {
-      hoveredItemId = item.id
-    } else if hoveredItemId == item.id {
-      hoveredItemId = nil
+      next.enter(
+        item.id, at: NSEvent.mouseLocation,
+        canPreview: item.details != nil && popoverItemId == nil && slidItemId == nil)
+    } else {
+      next.leave(item.id)
     }
+    if next != rowHover { rowHover = next }
+  }
+
+  private func cancelPreview() {
+    rowHover.cancel(at: NSEvent.mouseLocation)
   }
 
   // A two-finger swipe arrives as scroll events with a phase. Each swipe acts once, on the row under the pointer,
@@ -559,7 +600,7 @@ struct PanelView: View {
     case .changed: break
     default: return false
     }
-    guard !hasSwipeActed, let hoveredItem = selectableItems.first(where: { $0.id == hoveredItemId }) else {
+    guard !hasSwipeActed, let hoveredItem = selectableItems.first(where: { $0.id == rowHover.itemId }) else {
       return false
     }
     swipeDelta.width += delta.width
@@ -578,6 +619,7 @@ struct PanelView: View {
   }
 
   private func showDetails(_ item: QueueItem) {
+    cancelPreview()
     slidItemId = nil
     selectedItemId = item.id
     popoverItemId = item.id
@@ -585,7 +627,9 @@ struct PanelView: View {
 
   // Click and Return toggle a group row and open any other row. Cmd-click opens a group's search.
   private func activate(_ item: QueueItem) {
+    cancelPreview()
     guard !item.children.isEmpty, !NSEvent.modifierFlags.contains(.command) else { return open(item) }
+    popoverItemId = nil
     selectedItemId = item.id
     expandedItemIds = toggledExpansion(of: item.id, in: expandedItemIds)
   }

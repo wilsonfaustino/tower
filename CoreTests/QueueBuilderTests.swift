@@ -161,8 +161,15 @@ struct QueueBuilderTests {
     ])
     let reviewItem = items(sections, .review).first
     #expect(reviewItem?.badge == nil)
-    #expect(reviewItem?.details == PullRequestDetails(
-      title: "Add tooltip", reference: "#412", repository: "ui-kit", additions: 12, deletions: 4))
+    let details = reviewItem?.details
+    #expect(details?.title == "Add tooltip")
+    #expect(details?.reference == "#412")
+    #expect(details?.repository == "ui-kit")
+    #expect(details?.author == "Rui")
+    #expect(details?.updatedAt == now.addingTimeInterval(-hour))
+    #expect(details?.additions == 12 && details?.deletions == 4)
+    #expect(details?.checkState == .success)
+    #expect(reviewItem?.strip == nil)
     #expect(reviewItem?.meta == "ui-kit · Rui · 23h")
     #expect(reviewItem?.reference == "#412")
     #expect(reviewItem?.symbol == .review)
@@ -186,28 +193,42 @@ struct QueueBuilderTests {
     let sections = queue(authored: [
       pullRequest(repository: "api-core", number: 88, title: "Cache tokens", additions: 48, deletions: 12)
     ])
-    #expect(items(sections, .waiting).first?.details == PullRequestDetails(
-      title: "Cache tokens", reference: "#88", repository: "api-core", additions: 48, deletions: 12))
+    let details = items(sections, .waiting).first?.details
+    #expect(details?.title == "Cache tokens")
+    #expect(details?.reference == "#88")
+    #expect(details?.repository == "api-core")
+    #expect(details?.additions == 48 && details?.deletions == 12)
+    #expect(details?.author == "me")
+  }
+
+  @Test func previewPreservesDraftDecisionAndFailingChecks() throws {
+    let sections = queue(authored: [
+      pullRequest(isDraft: true, reviewDecision: .reviewRequired, checkState: .failure, failedCheckCount: 3)
+    ])
+    let details = try #require(items(sections, .waiting).first?.details)
+    #expect(details.isDraft)
+    #expect(details.reviewDecision == .reviewRequired)
+    #expect(details.checkState == .failure)
+    #expect(details.failedCheckCount == 3)
   }
 
   @Test func diffPhraseUsesPluralForms() {
-    let details = PullRequestDetails(title: "Change", reference: "#1", repository: "app-web", additions: 48, deletions: 12)
+    let details = PullRequestDetails(pullRequest(additions: 48, deletions: 12))
     #expect(details.diffAccessibilityPhrase == "48 lines added, 12 lines removed")
   }
 
   @Test func diffPhraseUsesSingularForms() {
-    let details = PullRequestDetails(title: "Change", reference: "#1", repository: "app-web", additions: 1, deletions: 1)
+    let details = PullRequestDetails(pullRequest(additions: 1, deletions: 1))
     #expect(details.diffAccessibilityPhrase == "1 line added, 1 line removed")
   }
 
   @Test func diffPhraseUsesPluralFormsForZero() {
-    let details = PullRequestDetails(title: "Change", reference: "#1", repository: "app-web", additions: 0, deletions: 0)
+    let details = PullRequestDetails(pullRequest(additions: 0, deletions: 0))
     #expect(details.diffAccessibilityPhrase == "0 lines added, 0 lines removed")
   }
 
   @Test func diffTextUsesSignsAndLocaleGrouping() {
-    let details = PullRequestDetails(
-      title: "Change", reference: "#1", repository: "app-web", additions: 1204, deletions: 318)
+    let details = PullRequestDetails(pullRequest(additions: 1204, deletions: 318))
     #expect(details.additionsText(locale: Locale(identifier: "en_US")) == "+1,204")
     #expect(details.deletionsText(locale: Locale(identifier: "en_US")) == "\u{2212}318")
     #expect(details.additionsText(locale: Locale(identifier: "de_DE")) == "+1.204")
@@ -253,7 +274,7 @@ struct QueueBuilderTests {
     #expect(botItem.tag == "bot")
     #expect(botItem.metaTail == "2 repos · 3d")
     #expect(botItem.reference == nil)
-    #expect(botItem.badge == nil)
+    #expect(botItem.badge == Badge(text: "1 overdue", variant: .urgent))
     #expect(botItem.url == URL(string: "https://github.com/pulls?q=is%3Apr%20is%3Aopen%20review-requested%3A%40me%20author%3Aapp%2Fdependabot"))
     #expect(botItem.symbol == .review)
     #expect(botItem.children.map(\.id) == ["pr:api-notifier#7", "pr:api-config#9", "pr:api-config#8"])
@@ -624,7 +645,7 @@ struct RepoGroupTests {
       waitingPullRequest(4, hoursAgo: 4),
     ])
     let groupItem = try #require(repoGroup(sections))
-    #expect(groupItem.badge == Badge(text: "2 changes requested", variant: .urgent))
+    #expect(groupItem.badge == Badge(text: "2 to revise", variant: .urgent))
   }
 
   @Test func childrenKeepTheirOwnSymbolsAndBadges() throws {
