@@ -184,7 +184,6 @@ private func makeListingBrew(listedAppPaths: [String], exitStatus: Int32 = 0) th
   let output = try await GhRunner.run(
     path: "/bin/sh",
     arguments: BrewUpgrade.relaunchArguments(processIdentifier: sleeper.processIdentifier, bundlePath: "/nonexistent/Tower.app"),
-    readsStandardError: false,
     timeout: .seconds(5)
   )
   #expect(clock.now - start >= .seconds(1))
@@ -202,7 +201,6 @@ private func makeListingBrew(listedAppPaths: [String], exitStatus: Int32 = 0) th
   let output = try await GhRunner.run(
     path: "/bin/sh",
     arguments: BrewUpgrade.relaunchArguments(processIdentifier: sleeper.processIdentifier, bundlePath: "/nonexistent/Tower.app", waitLimitSeconds: 1),
-    readsStandardError: false,
     timeout: .seconds(10)
   )
   #expect(output.exitStatus != 0)

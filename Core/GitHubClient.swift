@@ -24,7 +24,7 @@ public struct GhCLITokenProvider: GitHubTokenProvider {
     guard let ghPath else { throw .authentication }
     let output: GhRunner.Output
     do {
-      output = try await GhRunner.run(path: ghPath, arguments: ["auth", "token"], readsStandardError: false, timeout: timeout)
+      output = try await GhRunner.run(path: ghPath, arguments: ["auth", "token"], timeout: timeout)
     } catch .timedOut {
       // A hung gh (an unanswered keychain prompt) says nothing about the sign-in.
       throw .unexpected("gh timed out")
