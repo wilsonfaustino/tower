@@ -11,32 +11,30 @@ private func makeHangingGh() throws -> URL {
 }
 
 @Test func runnerReturnsOutputAndExitStatus() async throws {
-  let output = try await GhRunner.run(path: "/bin/sh", arguments: ["-c", "echo out; echo err >&2; exit 3"], readsStandardError: true)
+  let output = try await GhRunner.run(path: "/bin/sh", arguments: ["-c", "echo out; echo err >&2; exit 3"])
   #expect(output.exitStatus == 3)
   #expect(String(decoding: output.standardOutput, as: UTF8.self) == "out\n")
-  #expect(String(decoding: output.standardError, as: UTF8.self) == "err\n")
 }
 
 @Test func runnerDrainsOutputLargerThanThePipeBuffer() async throws {
-  // 200 KB on each pipe is more than the 64 KB pipe buffer.
+  // 200 KB is more than the 64 KB pipe buffer. The same amount on stderr must not block the process.
   let script = "head -c 204800 /dev/zero; head -c 204800 /dev/zero >&2"
-  let output = try await GhRunner.run(path: "/bin/sh", arguments: ["-c", script], readsStandardError: true, timeout: .seconds(10))
+  let output = try await GhRunner.run(path: "/bin/sh", arguments: ["-c", script], timeout: .seconds(10))
   #expect(output.standardOutput.count == 204_800)
-  #expect(output.standardError.count == 204_800)
 }
 
 @Test func runnerStopsAProcessAtTheTimeLimit() async {
   let clock = ContinuousClock()
   let start = clock.now
   await #expect(throws: GhRunner.Failure.timedOut) {
-    try await GhRunner.run(path: "/bin/sleep", arguments: ["60"], readsStandardError: true, timeout: .seconds(1))
+    try await GhRunner.run(path: "/bin/sleep", arguments: ["60"], timeout: .seconds(1))
   }
   #expect(clock.now - start < .seconds(5))
 }
 
 @Test func runnerReportsALaunchFailure() async {
   await #expect(throws: GhRunner.Failure.launchFailed) {
-    try await GhRunner.run(path: "/nonexistent/gh", arguments: [], readsStandardError: false)
+    try await GhRunner.run(path: "/nonexistent/gh", arguments: [])
   }
 }
 
@@ -44,7 +42,7 @@ private func makeHangingGh() throws -> URL {
   let inheritedHome = try #require(ProcessInfo.processInfo.environment["HOME"])
   let output = try await GhRunner.run(
     path: "/bin/sh", arguments: ["-c", "echo \"$TOWER_TEST_VALUE:$HOME\""],
-    readsStandardError: false, extraEnvironment: ["TOWER_TEST_VALUE": "set"]
+    extraEnvironment: ["TOWER_TEST_VALUE": "set"]
   )
   #expect(String(decoding: output.standardOutput, as: UTF8.self) == "set:\(inheritedHome)\n")
 }
@@ -52,7 +50,7 @@ private func makeHangingGh() throws -> URL {
 @Test func runnerExtraEnvironmentOverridesAnInheritedKey() async throws {
   let output = try await GhRunner.run(
     path: "/bin/sh", arguments: ["-c", "echo \"$HOME\""],
-    readsStandardError: false, extraEnvironment: ["HOME": "/tower-test-home"]
+    extraEnvironment: ["HOME": "/tower-test-home"]
   )
   #expect(String(decoding: output.standardOutput, as: UTF8.self) == "/tower-test-home\n")
 }
@@ -61,7 +59,7 @@ private func makeHangingGh() throws -> URL {
   // read fails on EOF at once; with an open stdin it would wait until the time limit.
   let output = try await GhRunner.run(
     path: "/bin/sh", arguments: ["-c", "read answer; echo \"exit $?\""],
-    readsStandardError: false, timeout: .seconds(5)
+    timeout: .seconds(5)
   )
   #expect(String(decoding: output.standardOutput, as: UTF8.self) == "exit 1\n")
 }
@@ -75,7 +73,7 @@ private func makeHangingGh() throws -> URL {
   await #expect(throws: GhRunner.Failure.timedOut) {
     try await GhRunner.run(
       path: "/bin/sh", arguments: ["-c", script, markerURL.path],
-      readsStandardError: false, timeout: .seconds(1), interruptsAtTimeLimit: true
+      timeout: .seconds(1), interruptsAtTimeLimit: true
     )
   }
   #expect(FileManager.default.fileExists(atPath: markerURL.path))
@@ -90,7 +88,7 @@ private func makeHangingGh() throws -> URL {
   await #expect(throws: GhRunner.Failure.timedOut) {
     try await GhRunner.run(
       path: "/bin/sh", arguments: ["-c", script, markerURL.path],
-      readsStandardError: false, timeout: .seconds(1), interruptsAtTimeLimit: true
+      timeout: .seconds(1), interruptsAtTimeLimit: true
     )
   }
   #expect(clock.now - start >= .seconds(1.9))
@@ -115,7 +113,7 @@ private func runPastTheTimeLimit(
   await #expect(throws: GhRunner.Failure.timedOut) {
     try await GhRunner.run(
       path: "/bin/sh", arguments: ["-c", script, directory.path, childScript],
-      readsStandardError: false, timeout: .seconds(1), interruptsAtTimeLimit: true, interruptGracePeriod: .seconds(1)
+      timeout: .seconds(1), interruptsAtTimeLimit: true, interruptGracePeriod: .seconds(1)
     )
   }
   return (

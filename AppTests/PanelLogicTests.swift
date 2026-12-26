@@ -302,18 +302,6 @@ struct RowAccessibilityLabelTests {
 struct PanelInputTests {
   // (input, selected item has details, popover is open, expected action)
   static let rules: [(PanelInput, Bool, Bool, PanelAction)] = [
-    (.click, true, false, .openAndClosePanel),
-    (.click, false, false, .openAndClosePanel),
-    (.click, true, true, .openAndClosePanel),
-    (.click, false, true, .openAndClosePanel),
-    (.commandClick, true, false, .openInBackground),
-    (.commandClick, false, false, .openInBackground),
-    (.commandClick, true, true, .openInBackground),
-    (.commandClick, false, true, .openInBackground),
-    (.returnKey, true, false, .openAndClosePanel),
-    (.returnKey, false, false, .openAndClosePanel),
-    (.returnKey, true, true, .openAndClosePanel),
-    (.returnKey, false, true, .openAndClosePanel),
     (.space, true, false, .showPopover),
     (.space, false, false, .ignore),
     (.space, true, true, .closePopover),
@@ -338,10 +326,6 @@ struct PanelInputTests {
     (.copy, false, false, .ignore),
     (.copy, true, true, .copyLink),
     (.copy, false, true, .ignore),
-    (.rightClick, true, false, .showContextMenu),
-    (.rightClick, false, false, .ignore),
-    (.rightClick, true, true, .showContextMenu),
-    (.rightClick, false, true, .ignore),
   ]
 
   @Test(arguments: rules)
@@ -357,11 +341,8 @@ struct PanelInputTests {
     (.dismiss, true, false, .dismiss),
     (.dismiss, false, false, .ignore),
     (.dismiss, false, true, .ignore),
-    (.rightClick, true, false, .showContextMenu),
-    (.rightClick, false, false, .ignore),
     (.space, true, false, .ignore),
     (.copy, true, false, .ignore),
-    (.returnKey, true, false, .openAndClosePanel),
   ]
 
   @Test(arguments: dismissibleRules)
@@ -378,9 +359,6 @@ struct PanelInputTests {
     #expect(
       panelAction(for: .dismiss, selectedItemHasDetails: true, isPopoverOpen: true, selectedItemIsDismissible: true)
         == .dismiss)
-    #expect(
-      panelAction(for: .rightClick, selectedItemHasDetails: true, isPopoverOpen: false, selectedItemIsDismissible: true)
-        == .showContextMenu)
   }
 
   @Test func dismissIgnoresAPullRequestRow() {
@@ -431,7 +409,7 @@ struct PanelKeyOutcomeTests {
     #expect(outcome == PanelKeyOutcome(popoverItemId: nil, dismissesSelectedItem: true))
   }
 
-  @Test(arguments: [PanelAction.closePanel, .ignore, .openAndClosePanel, .openInBackground, .showContextMenu])
+  @Test(arguments: [PanelAction.closePanel, .ignore])
   func otherActionsAreNotHandled(action: PanelAction) {
     let outcome = panelKeyOutcome(for: action, selectedItemId: "a", popoverItemId: nil)
     #expect(outcome == PanelKeyOutcome(popoverItemId: nil, isHandled: false))

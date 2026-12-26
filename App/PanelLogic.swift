@@ -288,7 +288,7 @@ func swipeOutcome(
 }
 
 enum PanelInput: Equatable, Sendable {
-  case click, commandClick, returnKey, space, escape, upArrow, downArrow, copy, rightClick, dismiss, undo
+  case space, escape, upArrow, downArrow, copy, dismiss, undo
   case switchPanelView, commandUpArrow, commandDownArrow, refresh, stepStatusFilter(StatusFilterStep)
   case openShortcutSettings
 }
@@ -315,21 +315,19 @@ func panelInput(for key: KeyEquivalent, modifiers: EventModifiers) -> PanelInput
 }
 
 enum PanelAction: Equatable, Sendable {
-  case openAndClosePanel, openInBackground, showPopover, closePopover, moveSelection(SelectionMove)
-  case copyLink, showContextMenu, closePanel, ignore, dismiss, undo, switchPanelView, refresh
+  case showPopover, closePopover, moveSelection(SelectionMove)
+  case copyLink, closePanel, ignore, dismiss, undo, switchPanelView, refresh
   case stepStatusFilter(StatusFilterStep), openShortcutSettings
 }
 
-// Click, Cmd-click and Return work on every row. Space and Cmd-C act only on rows with PR details.
-// Cmd-Delete acts only on dismissible rows (failed pipelines, single review requests). Right-click acts on both kinds.
+// Space and Cmd-C act only on rows with PR details.
+// Cmd-Delete acts only on dismissible rows (failed pipelines, single review requests).
 // The legend keys act only when they change the filter, so they do nothing while the legend does not filter.
 func panelAction(
   for input: PanelInput, selectedItemHasDetails: Bool, isPopoverOpen: Bool, selectedItemIsDismissible: Bool = false,
   canUndo: Bool = false, statusFilter: StatusDot? = nil, legendStatuses: [StatusDot] = []
 ) -> PanelAction {
   switch input {
-  case .click, .returnKey: return .openAndClosePanel
-  case .commandClick: return .openInBackground
   case .space:
     if isPopoverOpen { return .closePopover }
     return selectedItemHasDetails ? .showPopover : .ignore
@@ -339,7 +337,6 @@ func panelAction(
   case .commandUpArrow: return .moveSelection(.first)
   case .commandDownArrow: return .moveSelection(.last)
   case .copy: return selectedItemHasDetails ? .copyLink : .ignore
-  case .rightClick: return selectedItemHasDetails || selectedItemIsDismissible ? .showContextMenu : .ignore
   case .dismiss: return selectedItemIsDismissible ? .dismiss : .ignore
   case .undo: return canUndo ? .undo : .ignore
   case .switchPanelView: return .switchPanelView
@@ -392,7 +389,7 @@ func panelKeyOutcome(for action: PanelAction, selectedItemId: String?, popoverIt
   // The panel closes before Settings opens, so the popover closes with it.
   case .openShortcutSettings:
     return PanelKeyOutcome(popoverItemId: nil, opensShortcutSettings: true)
-  case .closePanel, .ignore, .openAndClosePanel, .openInBackground, .showContextMenu:
+  case .closePanel, .ignore:
     return PanelKeyOutcome(popoverItemId: popoverItemId, isHandled: false)
   }
 }

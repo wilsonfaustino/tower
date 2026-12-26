@@ -14,7 +14,6 @@ public enum GhRunner {
   struct Output: Sendable {
     let exitStatus: Int32
     let standardOutput: Data
-    let standardError: Data
   }
 
   enum Failure: Error, Equatable, Sendable {
@@ -22,14 +21,13 @@ public enum GhRunner {
     case timedOut
   }
 
-  // stderr goes to /dev/null unless readsStandardError is true. stdin is always empty, so a prompt fails at once.
+  // stderr goes to /dev/null. stdin is always empty, so a prompt fails at once.
   // interruptsAtTimeLimit sends SIGINT instead of SIGTERM: brew update cleans up its fetch children on SIGINT only.
   // It waits up to interruptGracePeriod for the process to exit. Then it kills what is left of the process group and
   // waits for it to go before it reports the time limit, so a retry cannot meet a brew that still holds its lock.
   static func run(
     path: String,
     arguments: [String],
-    readsStandardError: Bool,
     timeout: Duration = defaultTimeout,
     extraEnvironment: [String: String] = [:],
     interruptsAtTimeLimit: Bool = false,
@@ -43,12 +41,11 @@ public enum GhRunner {
     }
     process.standardInput = FileHandle.nullDevice
     let outputPipe = Pipe()
-    let errorPipe = readsStandardError ? Pipe() : nil
     process.standardOutput = outputPipe
-    process.standardError = errorPipe ?? FileHandle.nullDevice
+    process.standardError = FileHandle.nullDevice
     var timeoutTask: Task<Void, Never>?
     let result = await withCheckedContinuation { (continuation: CheckedContinuation<Result<Output, Failure>, Never>) in
-      let run = RunState(continuation: continuation, openPipeCount: errorPipe == nil ? 1 : 2)
+      let run = RunState(continuation: continuation)
       process.terminationHandler = { run.exited(status: $0.terminationStatus) }
       do {
         try process.run()
@@ -57,8 +54,7 @@ public enum GhRunner {
         return
       }
       let processGroup = ownProcessGroup(of: process.processIdentifier)
-      outputPipe.fileHandleForReading.readabilityHandler = { run.read(from: $0, isStandardError: false) }
-      errorPipe?.fileHandleForReading.readabilityHandler = { run.read(from: $0, isStandardError: true) }
+      outputPipe.fileHandleForReading.readabilityHandler = { run.read(from: $0) }
       timeoutTask = Task {
         do {
           try await Task.sleep(for: timeout)
@@ -110,27 +106,24 @@ public enum GhRunner {
 private final class RunState: Sendable {
   private struct Fields: Sendable {
     var continuation: CheckedContinuation<Result<GhRunner.Output, GhRunner.Failure>, Never>?
-    var openPipeCount: Int
+    var isPipeOpen = true
     var exitStatus: Int32?
     var standardOutput = Data()
-    var standardError = Data()
   }
 
   private let fields: OSAllocatedUnfairLock<Fields>
 
-  init(continuation: CheckedContinuation<Result<GhRunner.Output, GhRunner.Failure>, Never>, openPipeCount: Int) {
-    fields = OSAllocatedUnfairLock(initialState: Fields(continuation: continuation, openPipeCount: openPipeCount))
+  init(continuation: CheckedContinuation<Result<GhRunner.Output, GhRunner.Failure>, Never>) {
+    fields = OSAllocatedUnfairLock(initialState: Fields(continuation: continuation))
   }
 
-  func read(from handle: FileHandle, isStandardError: Bool) {
+  func read(from handle: FileHandle) {
     let chunk = handle.availableData
     // An empty chunk is the end of the pipe. Without this, the handler keeps firing.
     if chunk.isEmpty { handle.readabilityHandler = nil }
     finishIfDone { fields in
       if chunk.isEmpty {
-        fields.openPipeCount -= 1
-      } else if isStandardError {
-        fields.standardError.append(chunk)
+        fields.isPipeOpen = false
       } else {
         fields.standardOutput.append(chunk)
       }
@@ -156,14 +149,13 @@ private final class RunState: Sendable {
   private func finishIfDone(_ change: @Sendable (inout Fields) -> Void) {
     let finished = fields.withLock { fields -> (CheckedContinuation<Result<GhRunner.Output, GhRunner.Failure>, Never>, GhRunner.Output)? in
       change(&fields)
-      guard fields.openPipeCount == 0, let exitStatus = fields.exitStatus, let continuation = fields.continuation else {
+      guard !fields.isPipeOpen, let exitStatus = fields.exitStatus, let continuation = fields.continuation else {
         return nil
       }
       fields.continuation = nil
       let output = GhRunner.Output(
         exitStatus: exitStatus,
-        standardOutput: fields.standardOutput,
-        standardError: fields.standardError
+        standardOutput: fields.standardOutput
       )
       return (continuation, output)
     }

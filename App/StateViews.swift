@@ -74,7 +74,6 @@ struct SettingsCaption: View {
 struct UndoBarView: View {
   let title: String
   let expiresAt: Date
-  let duration: Duration
   let undo: () -> Void
   @State private var remainingFraction: CGFloat
 
@@ -82,7 +81,6 @@ struct UndoBarView: View {
   init(title: String, expiresAt: Date, duration: Duration, undo: @escaping () -> Void) {
     self.title = title
     self.expiresAt = expiresAt
-    self.duration = duration
     self.undo = undo
     _remainingFraction = State(initialValue: max(expiresAt.timeIntervalSinceNow, 0) / duration.timeInterval)
   }

@@ -108,7 +108,6 @@ public enum BrewUpgrade {
       let output = try await GhRunner.run(
         path: brewPath,
         arguments: arguments,
-        readsStandardError: false,
         timeout: timeout,
         extraEnvironment: environment(brewPath: brewPath),
         interruptsAtTimeLimit: true
